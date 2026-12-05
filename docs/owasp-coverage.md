@@ -8,7 +8,7 @@ can map to several categories, so the counts overlap. A dash means no rule maps 
 | OWASP ID | Title | Rules |
 | --- | --- | --- |
 | LLM01:2026 | Prompt Injection | 20 |
-| LLM02:2026 | Sensitive Information Disclosure | 28 |
+| LLM02:2026 | Sensitive Information Disclosure | 29 |
 | LLM03:2026 | Excessive Agency | 98 |
 | LLM04:2026 | Supply Chain | 58 |
 | LLM05:2026 | Data and Model Poisoning | 2 |
@@ -19,7 +19,7 @@ can map to several categories, so the counts overlap. A dash means no rule maps 
 | LLM10:2026 | Improper Output Handling | 36 |
 | ASI01 | Agent Goal Hijack | 19 |
 | ASI02 | Tool Misuse and Exploitation | 107 |
-| ASI03 | Identity and Privilege Abuse | 35 |
+| ASI03 | Identity and Privilege Abuse | 36 |
 | ASI04 | Agentic Supply Chain Vulnerabilities | 60 |
 | ASI05 | Unexpected Code Execution (RCE) | 75 |
 | ASI06 | Memory & Context Poisoning | 5 |

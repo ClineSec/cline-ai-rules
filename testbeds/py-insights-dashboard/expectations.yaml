@@ -328,6 +328,20 @@ findings:
     note: >-
       The gateway's proxy config sets litellm.set_verbose, so the proxy prints every
       forwarded request's messages and every streamed chunk to stdout.
+  - rule: litellm-config-client-side-credentials
+    file: deploy/litellm/config.yaml
+    line_contains: '"^http://.*:8000/v1"'
+    note: >-
+      The forecast sandbox lets callers send any api_base on port 8000, so a key holder can
+      point the deployment at their own host and receive its vLLM key. The regional route
+      above pins two egress hosts and stays quiet, as does the proxy-wide opt-in set to false.
+  - rule: litellm-config-client-side-credentials
+    file: deploy/litellm/config.local.yaml
+    line_contains: "allow_client_side_credentials: True"
+    note: >-
+      The laptop gateway config, mounted by docker-compose.override.yml, turns on client-side
+      credentials proxy-wide, so any request may set api_base and take the OpenAI or Anthropic
+      key with it.
   - rule: vector-db-client-without-auth
     file: insights/vector_stores.py
     line_contains: "QdrantClient(url=METRIC_NOTES_URL, timeout=20, prefer_grpc=False)"

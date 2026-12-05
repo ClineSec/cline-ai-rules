@@ -7,6 +7,20 @@ model_list:
     litellm_params:
       model: anthropic/claude-sonnet-5-5
       api_key: os.environ/ANTHROPIC_API_KEY
+  # The EU analysts reach the regional egress proxies; the gateway only accepts those hosts.
+  - model_name: claude-sonnet-5-5-regional
+    litellm_params:
+      model: anthropic/claude-sonnet-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+      configurable_clientside_auth_params:
+        - api_base: "^https://(?:eu|us)\\.llm-egress\\.example-org\\.com/"
+  # Analysts point notebooks at the vLLM boxes they run for forecast experiments.
+  - model_name: forecast-sandbox
+    litellm_params:
+      model: hosted_vllm/forecast-7b
+      api_base: http://vllm-forecast.example-org.internal:8000/v1
+      api_key: os.environ/VLLM_API_KEY
+      configurable_clientside_auth_params: [api_version, {api_base: "^http://.*:8000/v1"}]
 
 litellm_settings:
   drop_params: true
@@ -15,3 +29,7 @@ litellm_settings:
 
 router_settings:
   routing_strategy: simple-shuffle
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  allow_client_side_credentials: false

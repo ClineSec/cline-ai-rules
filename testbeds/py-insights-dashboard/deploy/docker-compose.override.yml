@@ -1,6 +1,8 @@
 # Local development only: `docker compose up` on an analyst's laptop merges this file.
 services:
   gateway:
+    volumes:
+      - ./litellm/config.local.yaml:/app/config.yaml:ro
     environment:
       LITELLM_LOG: DEBUG
   dashboard:

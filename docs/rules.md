@@ -49,6 +49,7 @@ Every rule in the pack, grouped by what it scans.
 | [`langchain-load-unsafe-objects-ts`](../rules/typescript/supply-chain/langchain-load-unsafe-objects-ts.yaml) | typescript, javascript | WARNING | LLM04:2026, LLM02:2026 | — | — |
 | [`langchain-load-untrusted-input`](../rules/python/injection/langchain-load-untrusted-input.yaml) | python | WARNING | LLM04:2026, LLM02:2026 | — | — |
 | [`langchain-load-untrusted-input-ts`](../rules/typescript/injection/langchain-load-untrusted-input-ts.yaml) | typescript, javascript | WARNING | LLM04:2026, LLM02:2026 | — | — |
+| [`litellm-config-client-side-credentials`](../rules/python/data-exposure/litellm-config-client-side-credentials.yaml) | yaml | ERROR | LLM02:2026 | ASI03 | — |
 | [`llm-debug-logging-enabled`](../rules/python/data-exposure/llm-debug-logging-enabled.yaml) | python | WARNING | LLM02:2026 | — | — |
 | [`llm-debug-logging-enabled-env`](../rules/python/data-exposure/llm-debug-logging-enabled-env.yaml) | regex | WARNING | LLM02:2026 | — | — |
 | [`llm-debug-logging-enabled-litellm-config`](../rules/python/data-exposure/llm-debug-logging-enabled-litellm-config.yaml) | yaml | WARNING | LLM02:2026 | — | — |

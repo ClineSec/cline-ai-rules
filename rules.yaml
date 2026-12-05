@@ -28095,6 +28095,73 @@ rules:
     - LLM02:2026 - Sensitive Information Disclosure
     - LLM02:2025 - Sensitive Information Disclosure
     - v1.01-C4.1.2 - AI Workload Sandboxing & Validation
+- id: litellm-config-client-side-credentials
+  languages:
+  - yaml
+  severity: ERROR
+  message: 'This LiteLLM proxy config lets callers choose where the proxy sends their requests. With `general_settings.allow_client_side_credentials:
+    true`, any key holder may set `api_base` or `base_url` (and every other normally refused provider
+    field, such as AWS profiles and Vertex credentials) in the request body; with `api_base` or `base_url`
+    in a deployment''s `configurable_clientside_auth_params`, or a regex there that does not pin one host,
+    they may for that model. The proxy then sends the request, with the deployment''s own provider API
+    key unless the caller sent one, to a server the caller controls, which captures the key; before LiteLLM
+    1.103.0 the redirect also stuck to the shared deployment, so other users'' prompts went there too
+    (GHSA-m8fp-3f3g-j5p7). Remove the opt-in, or allow only a regex entry that pins a host you control
+    (`- api_base: ''^https://gateway\.example\.com/''`), and require callers who bring their own endpoint
+    to bring their own key.'
+  pattern-either:
+  - patterns:
+    - pattern-inside: "general_settings:\n  ...\n"
+    - pattern: 'allow_client_side_credentials: $ON'
+    - metavariable-regex:
+        metavariable: $ON
+        regex: ^(?:true|True|TRUE|yes|Yes|YES|on|On|ON)$
+    - focus-metavariable: $ON
+  - patterns:
+    - pattern-inside: "litellm_params:\n  ...\n"
+    - pattern-either:
+      - patterns:
+        - pattern: '$KEY: [..., $V, ...]'
+        - metavariable-regex:
+            metavariable: $V
+            regex: ^(?:api_base|base_url|"(?:api_base|base_url)"|'(?:api_base|base_url)')$
+      - patterns:
+        - pattern: '$KEY: [..., {api_base: $RE}, ...]'
+        - metavariable-regex:
+            metavariable: $RE
+            regex: ^(?!["']?\^?https?\??://(?:[A-Za-z0-9-]|\\{1,2}\.|\((?:\?:)?(?:[A-Za-z0-9|-]|\\{1,2}\.)++\)\??)++(?::[0-9]++)?(?:/|\$|\((?:\?:)?/\|\$\)))
+    - metavariable-regex:
+        metavariable: $KEY
+        regex: ^(?:configurable_clientside_auth_params|"configurable_clientside_auth_params"|'configurable_clientside_auth_params')$
+    - focus-metavariable: $KEY
+  metadata:
+    category: security
+    subcategory:
+    - vuln
+    pack-category: ai-code
+    owasp-llm:
+    - LLM02:2026 - Sensitive Information Disclosure
+    - LLM02:2025 - Sensitive Information Disclosure
+    owasp-agentic:
+    - ASI03 - Identity and Privilege Abuse
+    cwe:
+    - 'CWE-923: Improper Restriction of Communication Channel to Intended Endpoints'
+    - 'CWE-522: Insufficiently Protected Credentials'
+    confidence: HIGH
+    likelihood: MEDIUM
+    impact: HIGH
+    technology:
+    - litellm
+    references:
+    - https://github.com/BerriAI/litellm/security/advisories/GHSA-m8fp-3f3g-j5p7
+    - https://github.com/BerriAI/litellm/blob/v1.112.2/litellm/proxy/auth/auth_utils.py
+    - https://github.com/BerriAI/litellm/blob/v1.112.2/litellm/litellm_core_utils/clientside_credential_handler.py
+    - https://github.com/GenAI-Security-Project/GenAI-LLM-Top10/blob/main/2026/final/LLM02_SensitiveInformationDisclosure.md
+    - https://cwe.mitre.org/data/definitions/923.html
+    owasp:
+    - LLM02:2026 - Sensitive Information Disclosure
+    - LLM02:2025 - Sensitive Information Disclosure
+    - ASI03 - Identity and Privilege Abuse
 - id: llm-debug-logging-enabled
   languages:
   - python
