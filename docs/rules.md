@@ -43,6 +43,7 @@ Every rule in the pack, grouped by what it scans.
 | [`client-message-roles-with-tools-py`](../rules/python/injection/client-message-roles-with-tools-py.yaml) | python | WARNING | LLM01:2026 | ASI01, ASI02 | — |
 | [`fetched-content-in-system-prompt`](../rules/python/injection/fetched-content-in-system-prompt.yaml) | python | WARNING | LLM01:2026 | ASI01 | — |
 | [`fetched-content-in-system-prompt-ts`](../rules/typescript/injection/fetched-content-in-system-prompt-ts.yaml) | typescript, javascript | WARNING | LLM01:2026 | ASI01 | — |
+| [`hf-allow-all-kernels`](../rules/python/supply-chain/hf-allow-all-kernels.yaml) | python | WARNING | LLM04:2026 | — | — |
 | [`hf-trust-remote-code`](../rules/python/supply-chain/hf-trust-remote-code.yaml) | python | WARNING | LLM04:2026 | — | — |
 | [`langchain-load-unsafe-objects`](../rules/python/supply-chain/langchain-load-unsafe-objects.yaml) | python | WARNING | LLM04:2026, LLM02:2026 | — | — |
 | [`langchain-load-unsafe-objects-ts`](../rules/typescript/supply-chain/langchain-load-unsafe-objects-ts.yaml) | typescript, javascript | WARNING | LLM04:2026, LLM02:2026 | — | — |

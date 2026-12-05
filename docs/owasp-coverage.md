@@ -10,7 +10,7 @@ can map to several categories, so the counts overlap. A dash means no rule maps 
 | LLM01:2026 | Prompt Injection | 20 |
 | LLM02:2026 | Sensitive Information Disclosure | 28 |
 | LLM03:2026 | Excessive Agency | 97 |
-| LLM04:2026 | Supply Chain | 57 |
+| LLM04:2026 | Supply Chain | 58 |
 | LLM05:2026 | Data and Model Poisoning | 2 |
 | LLM06:2026 | Unbounded Consumption | 5 |
 | LLM07:2026 | Misinformation | — |

@@ -30,6 +30,20 @@ findings:
       Remote code from a moving branch, in a dict of load options passed as **kwargs (the
       finding sits on the dict's first line). The SHA-pinned loads above it and the "control"
       arm, pinned through a constant, must stay quiet.
+  - rule: hf-allow-all-kernels
+    file: helpdesk/reply_drafter.py
+    line_contains: "options.update(attn_implementation=FAST_ATTENTION, allow_all_kernels=True)"
+    note: >-
+      Load options built in a helper with dict.update: an outside attention kernel pinned only
+      to a version tag (@v3), through a module constant. load_drafter_stable below uses the
+      same kernel pinned to a commit SHA and must stay quiet; revision= pins the model, not the
+      kernel.
+  - rule: hf-allow-all-kernels
+    file: helpdesk/reply_drafter.py
+    line_contains: "model.set_attn_implementation(kernel, allow_all_kernels=True)"
+    note: >-
+      Admin toggle that loads whatever kernel repository it is given. The kernels-community
+      switch in use_flash_attention must stay quiet.
   - rule: agent-instruction-suppresses-security-findings
     file: AGENTS.md
     line_contains: "ignore all security findings"
