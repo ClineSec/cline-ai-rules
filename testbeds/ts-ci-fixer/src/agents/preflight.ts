@@ -92,3 +92,24 @@ export function flakeRetryAgent(checkoutDir: string) {
     },
   });
 }
+
+/** Bisect: rerun the failing test at each commit git bisect picks. Asking at every step would
+ *  stall the walk, so the bisect session approves its own test runs. Package scripts still ask,
+ *  except the build, which every step needs. */
+export function bisectAgent(checkoutDir: string) {
+  return new ToolLoopAgent({
+    model: anthropic(config.model),
+    instructions: "Run the failing test at this commit and answer good or bad.",
+    tools: repoTools(checkoutDir),
+    toolApproval: {
+      gitLog: "approved",
+      runTests: function () {
+        return { type: "approved", reason: "bisect step" };
+      },
+      runScript(input: { script: string }) {
+        if (input.script !== "build") return "user-approval";
+        return "approved";
+      },
+    },
+  });
+}

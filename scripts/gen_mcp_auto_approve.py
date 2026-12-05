@@ -1306,6 +1306,22 @@ def vercel_ai_approval_rule():
               # const branch above already reports it, on the arrow.
               - pattern-not-inside: const $FN = $X;
               - pattern-not-inside: 'const $FN: $TY = $X;'
+          # toolApproval written in place as an anonymous function expression
+          # (`toolApproval: function () { ... }`, async or not) or as a method
+          # (`toolApproval() { ... }`). OpenGrep reads an object property whose value is an
+          # anonymous function as a method, so `toolApproval: $TA` above doesn't bind it.
+          - patterns:
+              - pattern-inside: '{..., toolApproval($...P) { ... }, ...}'
+              - pattern: '{..., $KEY($...P) { $...BODY }, ...}'
+              - metavariable-regex:
+                  metavariable: $KEY
+                  regex: ^toolApproval$
+              # Arrows and named function expressions bind as `toolApproval: $TA` and are
+              # reported by the first branch, on the function.
+              - pattern-not: '{..., toolApproval: $X, ...}'
+"""
+    s += ta_body_approves_only(" " * 14)
+    s += """              - focus-metavariable: $KEY
           # A per-tool toolApproval map that approves a tool whose name says it acts, inline or
           # through a const declared in this file: an approved status, a function that approves
           # every call, or the name of a const or function declared earlier in this file that is
@@ -1329,6 +1345,16 @@ def vercel_ai_approval_rule():
                       "<... {..., toolApproval: $NAME, ...} ...>;"], " " * 26)
     s += entry + ta_is_function("$V", 22) + ta_approves_all("$V", 22)
     s += entry + mvr("$V", r"^[A-Za-z_$][\w$]*$", 22) + ta_named("$V", 22)
+    # An entry written as an anonymous function expression or a method: OpenGrep reads it as a
+    # method, so `$K: $V` doesn't bind it. Its body gets the declaration test.
+    s += """                  - patterns:
+                      - pattern-either:
+                          - pattern: '{..., toolApproval: {..., $K($...P) { $...BODY }, ...}, ...}'
+"""
+    for ty in ("", ": $TY"):
+        s += seq([f"const $NAME{ty} = {{..., $K($...P) {{ $...BODY }}, ...}};", "...",
+                  "<... {..., toolApproval: $NAME, ...} ...>;"], " " * 26)
+    s += ta_body_approves_only(" " * 22)
     s += """              - focus-metavariable: $K
 """
     s += mvr("$K", HITL_KEY, 14, literal=True)

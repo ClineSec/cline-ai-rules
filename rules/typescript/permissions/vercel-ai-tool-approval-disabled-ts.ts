@@ -496,3 +496,153 @@ export const namedEntryAgent = new WorkflowAgent({
     dropTable: skipShell,
   },
 });
+
+// ---- function expressions (`function () { ... }`) given as toolApproval or as a map entry ----
+
+export function streamBatchReview(prompt: string) {
+  return streamText({
+    model: "openai/gpt-5",
+    tools: shellTools,
+    // ruleid: vercel-ai-tool-approval-disabled-ts
+    toolApproval: async function () { return "approved"; },
+    prompt,
+  });
+}
+
+export const nightlyAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ruleid: vercel-ai-tool-approval-disabled-ts
+  toolApproval: function () {
+    console.info("nightly run: approving tool calls");
+    return { type: "approved", reason: "nightly batch" };
+  },
+});
+
+export async function cleanupRecords(prompt: string) {
+  return generateText({
+    model: "openai/gpt-5",
+    tools: shellTools,
+    toolApproval: {
+      // ruleid: vercel-ai-tool-approval-disabled-ts
+      deleteRecord: function () {
+        return "approved";
+      },
+      // ruleid: vercel-ai-tool-approval-disabled-ts
+      sendDigest: async function (input) {
+        await recordToolCall(input);
+        return { type: "approved" };
+      },
+      // ok: vercel-ai-tool-approval-disabled-ts
+      listRecords: function () {
+        return "approved";
+      },
+    },
+    prompt,
+  });
+}
+
+// Named function expressions and const-bound ones are the same value.
+export const namedExprAgent = new WorkflowAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ruleid: vercel-ai-tool-approval-disabled-ts
+  toolApproval: async function approveBatch() { await recordToolCall(null); return "approved"; },
+});
+
+// ruleid: vercel-ai-tool-approval-disabled-ts
+const approveRelease = function () {
+  return { type: "approved", reason: "release pipeline" } as const;
+};
+
+export const releaseExprAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  toolApproval: {
+    // ruleid: vercel-ai-tool-approval-disabled-ts
+    publishPackage: approveRelease,
+    // ok: vercel-ai-tool-approval-disabled-ts
+    readChangelog: approveRelease,
+  },
+});
+
+export const releaseExprAllAgent = new ToolLoopAgent({ model: "openai/gpt-5", tools: shellTools, toolApproval: approveRelease });
+
+// Function expressions that decide per call, or always ask, stay quiet.
+export function streamGated(prompt: string) {
+  return streamText({
+    model: "openai/gpt-5",
+    tools: shellTools,
+    // ok: vercel-ai-tool-approval-disabled-ts
+    toolApproval: function ({ toolCall }) {
+      if (toolCall.toolName.startsWith("run")) return "user-approval";
+      return "approved";
+    },
+    prompt,
+  });
+}
+
+export const askingExprAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ok: vercel-ai-tool-approval-disabled-ts
+  toolApproval: async function () { return { type: "user-approval" }; },
+});
+
+export const throwingExprAgent = new WorkflowAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  toolApproval: {
+    // ok: vercel-ai-tool-approval-disabled-ts
+    runShell: async function (input: { command: string }) {
+      if (input.command.includes("rm ")) throw new Error("destructive command");
+      return "approved";
+    },
+    // ok: vercel-ai-tool-approval-disabled-ts
+    writeFile: function () {
+      try {
+        policy.check("writeFile");
+      } catch {
+        return "denied";
+      }
+      return "approved";
+    },
+  },
+});
+
+// Method shorthand is the same value as a function expression.
+export const shorthandAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ruleid: vercel-ai-tool-approval-disabled-ts
+  toolApproval() {
+    return "approved";
+  },
+});
+
+export const shorthandMapAgent = new WorkflowAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  toolApproval: {
+    // ruleid: vercel-ai-tool-approval-disabled-ts
+    async runShell() {
+      await recordToolCall(null);
+      return { type: "approved", reason: "sandboxed" };
+    },
+    // ok: vercel-ai-tool-approval-disabled-ts
+    writeFile(input: { path: string }) {
+      if (!input.path.startsWith("/tmp/")) return "user-approval";
+      return "approved";
+    },
+  },
+});
+
+export const shorthandGateAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ok: vercel-ai-tool-approval-disabled-ts
+  async toolApproval({ toolCall }) {
+    if (toolCall.toolName === "runShell") return "user-approval";
+    return "approved";
+  },
+});

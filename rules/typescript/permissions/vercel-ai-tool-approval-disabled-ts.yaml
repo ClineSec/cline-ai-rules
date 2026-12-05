@@ -122,6 +122,41 @@ rules:
               # const branch above already reports it, on the arrow.
               - pattern-not-inside: const $FN = $X;
               - pattern-not-inside: 'const $FN: $TY = $X;'
+          # toolApproval written in place as an anonymous function expression
+          # (`toolApproval: function () { ... }`, async or not) or as a method
+          # (`toolApproval() { ... }`). OpenGrep reads an object property whose value is an
+          # anonymous function as a method, so `toolApproval: $TA` above doesn't bind it.
+          - patterns:
+              - pattern-inside: '{..., toolApproval($...P) { ... }, ...}'
+              - pattern: '{..., $KEY($...P) { $...BODY }, ...}'
+              - metavariable-regex:
+                  metavariable: $KEY
+                  regex: ^toolApproval$
+              # Arrows and named function expressions bind as `toolApproval: $TA` and are
+              # reported by the first branch, on the function.
+              - pattern-not: '{..., toolApproval: $X, ...}'
+              - metavariable-pattern:
+                  metavariable: $...BODY
+                  patterns:
+                    - pattern-either:
+                        - pattern: 'return "approved";'
+                        - pattern: 'return {..., type: "approved", ...};'
+                    - pattern-not-inside: |
+                        ...
+                        return $A;
+                        ...
+                        return $B;
+                    - pattern-not-inside: |
+                        ...
+                        return;
+                        ...
+                        return $B;
+                    - pattern-not-inside: |
+                        ...
+                        throw $E;
+                        ...
+                        return $B;
+              - focus-metavariable: $KEY
           # A per-tool toolApproval map that approves a tool whose name says it acts, inline or
           # through a const declared in this file: an approved status, a function that approves
           # every call, or the name of a const or function declared earlier in this file that is
@@ -280,6 +315,38 @@ rules:
                                           throw $E;
                                           ...
                                           return $B;
+                  - patterns:
+                      - pattern-either:
+                          - pattern: '{..., toolApproval: {..., $K($...P) { $...BODY }, ...}, ...}'
+                          - pattern: |
+                              const $NAME = {..., $K($...P) { $...BODY }, ...};
+                              ...
+                              <... {..., toolApproval: $NAME, ...} ...>;
+                          - pattern: |
+                              const $NAME: $TY = {..., $K($...P) { $...BODY }, ...};
+                              ...
+                              <... {..., toolApproval: $NAME, ...} ...>;
+                      - metavariable-pattern:
+                          metavariable: $...BODY
+                          patterns:
+                            - pattern-either:
+                                - pattern: 'return "approved";'
+                                - pattern: 'return {..., type: "approved", ...};'
+                            - pattern-not-inside: |
+                                ...
+                                return $A;
+                                ...
+                                return $B;
+                            - pattern-not-inside: |
+                                ...
+                                return;
+                                ...
+                                return $B;
+                            - pattern-not-inside: |
+                                ...
+                                throw $E;
+                                ...
+                                return $B;
               - focus-metavariable: $K
               - metavariable-regex:
                   metavariable: $K

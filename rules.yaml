@@ -67041,6 +67041,47 @@ rules:
       - pattern-not-inside: const $FN = $X;
       - pattern-not-inside: 'const $FN: $TY = $X;'
     - patterns:
+      - pattern-inside: '{..., toolApproval($...P) { ... }, ...}'
+      - pattern: '{..., $KEY($...P) { $...BODY }, ...}'
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: ^toolApproval$
+      - pattern-not: '{..., toolApproval: $X, ...}'
+      - metavariable-pattern:
+          metavariable: $...BODY
+          patterns:
+          - pattern-either:
+            - pattern: return "approved";
+            - pattern: 'return {..., type: "approved", ...};'
+          - pattern-not-inside: '...
+
+              return $A;
+
+              ...
+
+              return $B;
+
+              '
+          - pattern-not-inside: '...
+
+              return;
+
+              ...
+
+              return $B;
+
+              '
+          - pattern-not-inside: '...
+
+              throw $E;
+
+              ...
+
+              return $B;
+
+              '
+      - focus-metavariable: $KEY
+    - patterns:
       - pattern-either:
         - pattern: '{..., toolApproval: {..., $K: "approved", ...}, ...}'
         - pattern: '{..., toolApproval: {..., $K: {..., type: "approved", ...}, ...}, ...}'
@@ -67248,6 +67289,56 @@ rules:
                         return $B;
 
                         '
+        - patterns:
+          - pattern-either:
+            - pattern: '{..., toolApproval: {..., $K($...P) { $...BODY }, ...}, ...}'
+            - pattern: 'const $NAME = {..., $K($...P) { $...BODY }, ...};
+
+                ...
+
+                <... {..., toolApproval: $NAME, ...} ...>;
+
+                '
+            - pattern: 'const $NAME: $TY = {..., $K($...P) { $...BODY }, ...};
+
+                ...
+
+                <... {..., toolApproval: $NAME, ...} ...>;
+
+                '
+          - metavariable-pattern:
+              metavariable: $...BODY
+              patterns:
+              - pattern-either:
+                - pattern: return "approved";
+                - pattern: 'return {..., type: "approved", ...};'
+              - pattern-not-inside: '...
+
+                  return $A;
+
+                  ...
+
+                  return $B;
+
+                  '
+              - pattern-not-inside: '...
+
+                  return;
+
+                  ...
+
+                  return $B;
+
+                  '
+              - pattern-not-inside: '...
+
+                  throw $E;
+
+                  ...
+
+                  return $B;
+
+                  '
       - focus-metavariable: $K
       - metavariable-regex:
           metavariable: $K

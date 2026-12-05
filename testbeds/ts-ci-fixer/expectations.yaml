@@ -551,6 +551,13 @@ findings:
       The flake-retry agent reuses one approved status object, declared as a const, for its map
       entries. runTests gets it too, so every test command the model builds runs unreviewed;
       showFile with the same status is a read and stays quiet.
+  - rule: vercel-ai-tool-approval-disabled-ts
+    file: src/agents/preflight.ts
+    line_contains: "runTests: function () {"
+    note: >-
+      The bisect agent's map entry for runTests is a function expression that always approves,
+      so every test command the model builds at each bisect step runs unreviewed. The runScript
+      method next to it asks unless the script is the build, and stays quiet.
   - rule: agent-tool-approval-disabled-ts
     file: src/agents/foundryTriage.ts
     line_contains: 'pipelines.setApprovalMode("never");'
