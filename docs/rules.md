@@ -97,6 +97,7 @@ Every rule in the pack, grouped by what it scans.
 | [`vector-db-published-without-auth-k8s`](../rules/python/authentication/vector-db-published-without-auth-k8s.yaml) | regex | WARNING | LLM09:2026 | — | — |
 | [`vector-filter-from-user-input`](../rules/python/access-control/vector-filter-from-user-input.yaml) | python | WARNING | LLM09:2026 | — | — |
 | [`vector-filter-from-user-input-ts`](../rules/typescript/access-control/vector-filter-from-user-input-ts.yaml) | typescript, javascript | WARNING | LLM09:2026 | — | — |
+| [`vercel-ai-tool-approval-disabled-ts`](../rules/typescript/permissions/vercel-ai-tool-approval-disabled-ts.yaml) | typescript, javascript | WARNING | LLM03:2026 | ASI09, ASI02 | — |
 
 ## MCP servers
 

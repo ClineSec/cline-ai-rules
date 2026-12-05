@@ -9,7 +9,7 @@ can map to several categories, so the counts overlap. A dash means no rule maps 
 | --- | --- | --- |
 | LLM01:2026 | Prompt Injection | 20 |
 | LLM02:2026 | Sensitive Information Disclosure | 28 |
-| LLM03:2026 | Excessive Agency | 97 |
+| LLM03:2026 | Excessive Agency | 98 |
 | LLM04:2026 | Supply Chain | 58 |
 | LLM05:2026 | Data and Model Poisoning | 2 |
 | LLM06:2026 | Unbounded Consumption | 5 |
@@ -18,14 +18,14 @@ can map to several categories, so the counts overlap. A dash means no rule maps 
 | LLM09:2026 | Vector and Embedding Weaknesses | 8 |
 | LLM10:2026 | Improper Output Handling | 36 |
 | ASI01 | Agent Goal Hijack | 19 |
-| ASI02 | Tool Misuse and Exploitation | 106 |
+| ASI02 | Tool Misuse and Exploitation | 107 |
 | ASI03 | Identity and Privilege Abuse | 35 |
 | ASI04 | Agentic Supply Chain Vulnerabilities | 60 |
 | ASI05 | Unexpected Code Execution (RCE) | 75 |
 | ASI06 | Memory & Context Poisoning | 5 |
 | ASI07 | Insecure Inter-Agent Communication | 3 |
 | ASI08 | Cascading Failures | 3 |
-| ASI09 | Human-Agent Trust Exploitation | 2 |
+| ASI09 | Human-Agent Trust Exploitation | 3 |
 | ASI10 | Rogue Agents | — |
 | MCP01:2025 | Token Mismanagement & Secret Exposure (beta) | 7 |
 | MCP02:2025 | Privilege Escalation via Scope Creep (beta) | 30 |

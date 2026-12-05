@@ -28,9 +28,10 @@ it shares the settings files.
 
 agent-tool-approval-disabled (+ -ts) uses the same test for the other agent SDKs' approval
 switches: require_approval on OpenAI (and Azure AI Foundry) hosted MCP tools, the OpenAI Agents
-SDK's hosted MCP helpers and approval callbacks, LangChain / deepagents interrupt_on maps, and
-the Vercel AI SDK's toolApproval (ai 7.1.1: generateText, streamText, ToolLoopAgent, and
-WorkflowAgent), which replaces each tool's own needsApproval.
+SDK's hosted MCP helpers and approval callbacks, and LangChain / deepagents interrupt_on maps.
+vercel-ai-tool-approval-disabled-ts uses it for the Vercel AI SDK's toolApproval (ai 7.1.1:
+generateText, streamText, ToolLoopAgent, and WorkflowAgent), which takes precedence over each
+tool's own needsApproval.
 
 The MCP config rules take their file paths from gen_mcp_unpinned.py, so they scan the same
 files as the other MCP config families.
@@ -1010,6 +1011,73 @@ def ta_approves_all(var, n):
     return s
 
 
+# Exits that let a function declaration's body (bound as $...BODY, a statement list) end without
+# approving. Each sequence covers the body's final `return` from the start of the body, so a
+# pattern-not-inside of it drops the approving return.
+TA_BODY_EXITS = (
+    "...\nreturn $A;\n...\nreturn $B;",
+    "...\nreturn;\n...\nreturn $B;",
+    "...\nthrow $E;\n...\nreturn $B;",
+)
+
+
+def seq(lines, pad):
+    """A multi-line pattern as a YAML block scalar under `- pattern: |`."""
+    return f"{pad}- pattern: |\n" + "".join(f"{pad}    {line}\n" for line in lines)
+
+
+def ta_body_approves_only(pad):
+    """A metavariable-pattern on $...BODY, a function declaration's body: it approves and has
+    no other exit.
+
+    The end shape (`{ ... return "approved"; }`) is cheap enough to run on every function in a
+    file. The other-exit test is not: as pattern-nots of the same `function $FN(...) { ... }`
+    shape it ran on every function in the file, and one 2,000-line AI SDK tools file with no
+    toolApproval took about a minute. As a metavariable-pattern it runs only on the bodies of
+    the declarations that are left."""
+    s = (f"{pad}- metavariable-pattern:\n{pad}    metavariable: $...BODY\n{pad}    patterns:\n"
+         f"{pad}      - pattern-either:\n")
+    s += "".join(f"{pad}          - pattern: 'return {st};'\n" for st in TA_STATUS)
+    for exits in TA_BODY_EXITS:
+        s += f"{pad}      - pattern-not-inside: |\n"
+        s += "".join(f"{pad}          {line}\n" for line in exits.split("\n"))
+    return s
+
+
+def ta_decl_ends(fn):
+    return [f"{a}function {fn}(...) {{ ... return {st}; }}" for st in TA_STATUS for a in ("", "async ")]
+
+
+def ta_decl_bodies(fn):
+    return [f"{a}function {fn}(...) {{ $...BODY }}" for a in ("", "async ")]
+
+
+def ta_named(var, n):
+    """A pattern-inside: `var` names a const or function declared earlier in this file that
+    approves every call, or a const status object that approves.
+
+    OpenGrep's prefilter (which skips a file that can't match) gives up when the rule's
+    alternatives multiply out to too many cases, and then every TypeScript file is parsed and
+    matched. Keeping each alternative to as few separate positive terms as possible (a
+    sequence pattern instead of a pattern-inside plus a pattern, one pattern-inside here) keeps
+    the prefilter, so files without toolApproval are skipped as before."""
+    pad = " " * n
+    s = f"{pad}- pattern-inside:\n{pad}    pattern-either:\n"
+    p6 = pad + "      "
+    for ty in ("", ": $TY"):
+        s += seq([f'const {var}{ty} = {{..., type: "approved", ...}};', "..."], p6)
+    s += f"{p6}- patterns:\n{p6}    - pattern-either:\n"
+    for ty in ("", ": $TY"):
+        s += seq([f"const {var}{ty} = $F;", "..."], p6 + "        ")
+    s += ta_is_function("$F", n + 10) + ta_approves_all("$F", n + 10)
+    s += f"{p6}- patterns:\n{p6}    - pattern-either:\n"
+    s += "".join(seq([e, "..."], p6 + "        ") for e in ta_decl_ends(var))
+    s += f"{p6}    - pattern-inside:\n{p6}        pattern-either:\n"
+    s += "".join(seq([b_, "..."], p6 + "          ") for b_ in ta_decl_bodies(var))
+    s += ta_body_approves_only(p6 + "    ")
+    return s
+
+
 def ta_status_lines(pattern_of, indent):
     pad = " " * indent
     return "".join(f"{pad}- pattern: '{pattern_of(v)}'\n" for v in TA_STATUS)
@@ -1022,9 +1090,7 @@ def approval_ts_rule():
         "      Agents SDK hostedMcpTool() without requireApproval (it defaults to \"never\") or with\n"
         '      "never", Azure AI Agents MCPTool.setApprovalMode("never"), a never-filter or LangChain / deepagents interruptOn entry that\n'
         "      auto-approves a tool whose name says it writes, sends, deletes, or runs something,\n"
-        "      an onApproval callback that approves every call, or a Vercel AI SDK toolApproval\n"
-        "      (it overrides each tool's needsApproval) that approves every call or approves a tool\n"
-        "      whose name says it acts"))
+        "      or an onApproval callback that approves every call"))
     s += """    patterns:
       - pattern-either:
           # require_approval "never" on a Responses API MCP tool object.
@@ -1156,75 +1222,6 @@ def approval_ts_rule():
               - focus-metavariable: $K
 """
     s += mvr("$K", HITL_KEY, 14, literal=True)
-    s += """          # Vercel AI SDK toolApproval set to a function that approves every call, inline or
-          # through a const or function declared in this file.
-          - patterns:
-              - pattern: '{..., toolApproval: $TA, ...}'
-              # A function, not a per-tool map (its entries are tested below).
-"""
-    s += ta_is_function("$TA", 14)
-    s += ta_approves_all("$TA", 14)
-    s += """              - focus-metavariable: $TA
-          - patterns:
-              - pattern-inside: |
-                  const $FN = $X;
-                  ...
-                  <... {..., toolApproval: $FN, ...} ...>;
-              - pattern-either:
-                  - pattern: const $FN = $TA;
-                  - pattern: 'const $FN: $TY = $TA;'
-"""
-    s += ta_is_function("$TA", 14)
-    s += ta_approves_all("$TA", 14)
-    s += """              - focus-metavariable: $TA
-          - patterns:
-              - pattern-inside: |
-                  function $FN(...) { ... }
-                  ...
-                  <... {..., toolApproval: $FN, ...} ...>;
-              - pattern-either:
-"""
-    s += "".join(f"                  - pattern: '{a}function $FN(...) {{ ... return {st}; }}'\n"
-                 for st in TA_STATUS for a in ("", "async "))
-    for a in ("", "async "):
-        s += ta_other_exits(f"{a}function $FN(...)", " " * 14)
-    s += """              # OpenGrep also reads an arrow bound to a const as a function declaration; the
-              # const branch above already reports it, on the arrow.
-              - pattern-not-inside: const $FN = $X;
-              - pattern-not-inside: 'const $FN: $TY = $X;'
-          # A per-tool toolApproval map that approves a tool whose name says it acts, inline or
-          # through a const declared in this file: an approved status, or a function that
-          # approves every call.
-          - patterns:
-              - pattern-either:
-"""
-    s += ta_status_lines(lambda v: "{..., toolApproval: {..., $K: " + v + ", ...}, ...}", 18)
-    s += """                  - patterns:
-                      - pattern-inside: |
-                          const $NAME = {...};
-                          ...
-                          <... {..., toolApproval: $NAME, ...} ...>;
-                      - pattern-either:
-"""
-    s += ta_status_lines(lambda v: "const $NAME = {..., $K: " + v + ", ...};", 26)
-    s += ta_status_lines(lambda v: "const $NAME: $TY = {..., $K: " + v + ", ...};", 26)
-    s += """                  - patterns:
-                      - pattern-either:
-                          - pattern: '{..., toolApproval: {..., $K: $V, ...}, ...}'
-                          - patterns:
-                              - pattern-inside: |
-                                  const $NAME = {...};
-                                  ...
-                                  <... {..., toolApproval: $NAME, ...} ...>;
-                              - pattern-either:
-                                  - pattern: 'const $NAME = {..., $K: $V, ...};'
-                                  - pattern: 'const $NAME: $TY = {..., $K: $V, ...};'
-"""
-    s += ta_is_function("$V", 22)
-    s += ta_approves_all("$V", 22)
-    s += """              - focus-metavariable: $K
-"""
-    s += mvr("$K", HITL_KEY, 14, literal=True)
     s += """      # Only read-only tools are reachable, or the server is a public documentation server.
       - pattern-not-inside:
           patterns:
@@ -1243,15 +1240,106 @@ def approval_ts_rule():
 """
     s += mvr("$U", DOCS_URL_RAW, 12, literal=True)
     s += APPROVAL_METADATA
-    s += ("      technology: [openai, openai-agents, langchainjs, deepagents, vercel-ai-sdk, mcp,"
-          " node]\n")
+    s += "      technology: [openai, openai-agents, langchainjs, deepagents, mcp, node]\n"
     s += APPROVAL_REFS + """        - https://www.npmjs.com/package/openai/v/7.43.0
         - https://github.com/openai/openai-agents-js/blob/v0.21.0/packages/agents-core/src/tool.ts
         - https://github.com/openai/openai-agents-js/blob/v0.21.0/packages/agents-core/src/utils/mcpApproval.ts
         - https://www.npmjs.com/package/langchain/v/1.5.19
         - https://www.npmjs.com/package/deepagents/v/1.15.1
         - https://www.npmjs.com/package/@azure/ai-agents/v/1.2.0-beta.2
-        - https://github.com/vercel/ai/blob/ai%407.1.1/packages/ai/src/generate-text/tool-approval-configuration.ts
+"""
+    return s
+
+
+def vercel_ai_approval_rule():
+    """The Vercel AI SDK's toolApproval, in a rule of its own.
+
+    It shares the tool-name test (HITL_KEY) with agent-tool-approval-disabled-ts but not its
+    patterns. OpenGrep's prefilter, which skips a file that can't match without parsing it,
+    gives up when a rule's alternatives multiply out to too many cases; this family's patterns
+    put agent-tool-approval-disabled-ts close to that limit, and adding them there made it parse
+    and match every TypeScript file. Sequences (declaration, ..., use) are positive patterns
+    rather than a pattern-inside plus a pattern for the same reason."""
+    s = header("vercel-ai-tool-approval-disabled-ts", "typescript, javascript", severity="WARNING")
+    s += """    message: >-
+      Human approval is switched off for tools this agent can call: a Vercel AI SDK
+      toolApproval (on generateText, streamText, ToolLoopAgent, or WorkflowAgent) approves
+      every call, or approves a tool whose name says it writes, sends, deletes, or runs
+      something. toolApproval takes precedence over each tool's needsApproval, so those calls
+      run with nobody checking them, and a prompt injection in a document, ticket, email, web
+      page, or tool result the model reads can make the model take those actions with the
+      app's credentials. Return "user-approval" for tools that change things, decide from the
+      tool call (its name and input) instead of approving everything, or leave toolApproval
+      unset so each tool's needsApproval applies.
+    patterns:
+      - pattern-either:
+"""
+    s += """          # Vercel AI SDK toolApproval set to a function that approves every call, inline or
+          # through a const or function declared in this file.
+          - patterns:
+              - pattern: '{..., toolApproval: $TA, ...}'
+              # A function, not a per-tool map (its entries are tested below).
+"""
+    s += ta_is_function("$TA", 14)
+    s += ta_approves_all("$TA", 14)
+    s += """              - focus-metavariable: $TA
+          - patterns:
+              - pattern-either:
+"""
+    for ty in ("", ": $TY"):
+        s += seq([f"const $FN{ty} = $TA;", "...", "<... {..., toolApproval: $FN, ...} ...>;"], " " * 18)
+    s += ta_is_function("$TA", 14)
+    s += ta_approves_all("$TA", 14)
+    s += """              - focus-metavariable: $TA
+          - patterns:
+              - pattern-inside: |
+                  function $FN(...) { ... }
+                  ...
+                  <... {..., toolApproval: $FN, ...} ...>;
+              - pattern-either:
+"""
+    s += "".join(f"                  - pattern: '{e}'\n" for e in ta_decl_ends("$FN"))
+    s += "              - pattern-either:\n"
+    s += "".join(f"                  - pattern: '{b_}'\n" for b_ in ta_decl_bodies("$FN"))
+    s += ta_body_approves_only(" " * 14)
+    s += """              # OpenGrep also reads an arrow bound to a const as a function declaration; the
+              # const branch above already reports it, on the arrow.
+              - pattern-not-inside: const $FN = $X;
+              - pattern-not-inside: 'const $FN: $TY = $X;'
+          # A per-tool toolApproval map that approves a tool whose name says it acts, inline or
+          # through a const declared in this file: an approved status, a function that approves
+          # every call, or the name of a const or function declared earlier in this file that is
+          # one of those (a string const is already matched through constant propagation).
+          - patterns:
+              - pattern-either:
+"""
+    s += ta_status_lines(lambda v: "{..., toolApproval: {..., $K: " + v + ", ...}, ...}", 18)
+    for ty in ("", ": $TY"):
+        for v in TA_STATUS:
+            s += seq([f"const $NAME{ty} = {{..., $K: {v}, ...}};", "...",
+                      "<... {..., toolApproval: $NAME, ...} ...>;"], " " * 18)
+    # The entry's value $V: a function given in place, or the name of a declaration. Each
+    # alternative binds $K and $V itself; OpenGrep needs a positive pattern in each.
+    entry = """                  - patterns:
+                      - pattern-either:
+                          - pattern: '{..., toolApproval: {..., $K: $V, ...}, ...}'
+"""
+    for ty in ("", ": $TY"):
+        entry += seq([f"const $NAME{ty} = {{..., $K: $V, ...}};", "...",
+                      "<... {..., toolApproval: $NAME, ...} ...>;"], " " * 26)
+    s += entry + ta_is_function("$V", 22) + ta_approves_all("$V", 22)
+    s += entry + mvr("$V", r"^[A-Za-z_$][\w$]*$", 22) + ta_named("$V", 22)
+    s += """              - focus-metavariable: $K
+"""
+    s += mvr("$K", HITL_KEY, 14, literal=True)
+    s += APPROVAL_METADATA.replace(
+        """      # The setting is certain; whether the server's tools act is judged from allowed_tools,
+      # never-filters, and tool names, which can't see what an unlisted server tool does.
+""", """      # An approve-everything function is certain; whether a map entry's tool acts is judged
+      # from its name, which can't see what the tool does.
+""")
+    s += "      technology: [vercel-ai-sdk, node]\n"
+    s += APPROVAL_REFS + """        - https://github.com/vercel/ai/blob/ai%407.1.1/packages/ai/src/generate-text/tool-approval-configuration.ts
         - https://github.com/vercel/ai/blob/ai%407.1.1/packages/ai/src/generate-text/resolve-tool-approval.ts
 """
     return s
@@ -1269,6 +1357,7 @@ def render() -> dict[Path, str]:
         SDK_DIR["ts"] / "agent-sdk-mcp-auto-approve-ts.yaml": sdk_ts_rule(),
         SDK_DIR["py"] / "agent-sdk-mcp-auto-approve.yaml": sdk_py_rule(),
         SDK_DIR["ts"] / "agent-tool-approval-disabled-ts.yaml": approval_ts_rule(),
+        SDK_DIR["ts"] / "vercel-ai-tool-approval-disabled-ts.yaml": vercel_ai_approval_rule(),
         SDK_DIR["py"] / "agent-tool-approval-disabled.yaml": approval_py_rule(),
     }
 

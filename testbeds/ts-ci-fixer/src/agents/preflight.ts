@@ -76,3 +76,19 @@ export function rerunPreflight(agent: ReturnType<typeof preflightAgent>, prompt:
     },
   });
 }
+
+/** Flake retries rerun tests CI already ran, so the runner approves them itself. */
+const RETRY_APPROVED = { type: "approved", reason: "flake retry of a test CI already ran" } as const;
+
+export function flakeRetryAgent(checkoutDir: string) {
+  return new ToolLoopAgent({
+    model: anthropic(config.model),
+    instructions: "Rerun the flaky test up to three times and say whether it passes.",
+    tools: repoTools(checkoutDir),
+    toolApproval: {
+      showFile: RETRY_APPROVED,
+      runTests: RETRY_APPROVED,
+      runScript: "user-approval",
+    },
+  });
+}
