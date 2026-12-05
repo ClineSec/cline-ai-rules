@@ -18,8 +18,9 @@ rules:
     # wrote to an agent that holds the job's token and secrets.
     #
     # A job with a workspace-trust switch (GEMINI_CLI_TRUST_WORKSPACE, --skip-trust,
-    # --dangerously-bypass-hook-trust, --trust-folder, Copilot prompt-mode env, cursor-agent
-    # --trust / --approve-mcps, claude ultrareview's --trust-workspace and
+    # --dangerously-bypass-hook-trust, codex exec / codex review --trust, --trust-folder,
+    # Copilot prompt-mode env, cursor-agent --trust / --approve-mcps, claude ultrareview's
+    # --trust-workspace and
     # CLAUDE_CODE_DISABLE_ULTRAREVIEW_TRUST_CHECK) is left to
     # gha-ai-agent-trusts-untrusted-checkout, which reports the switch: dropping it is the
     # narrower fix there.

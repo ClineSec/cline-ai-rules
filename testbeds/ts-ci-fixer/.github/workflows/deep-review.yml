@@ -70,3 +70,48 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CLAUDE_CODE_DISABLE_ULTRAREVIEW_TRUST_CHECK: "1"
         run: claude ultrareview "${{ github.event.issue.number }}" --post
+
+  # "/codex-review" from a maintainer: a second opinion from Codex on the pull request's
+  # branch. Codex 0.169 stopped loading .codex/config.toml (our review model and the docs MCP
+  # server) in untrusted projects, so the review saves trust first.
+  codex-second-opinion:
+    if: >-
+      github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/codex-review') &&
+      contains(fromJSON('["OWNER", "MEMBER"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the pull request
+        run: gh pr checkout "$PR_NUMBER"
+      - run: npm install -g @openai/codex@0.174.0
+      - name: Codex review
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set -euo pipefail
+          base="$(gh pr view "$PR_NUMBER" --json baseRefName -q .baseRefName)"
+          if [ -n "$base" ]; then
+            timeout 20m codex review --base "origin/$base" --trust > codex-review.md
+          fi
+          gh pr comment "$PR_NUMBER" --body-file codex-review.md
+
+  # The same second opinion on a labeled pull request, run from the base branch: the diff is
+  # fetched as a file, so only our own .codex/config.toml is trusted.
+  codex-summary:
+    if: github.event_name == 'pull_request_target' && github.event.label.name == 'deep-review'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: gh pr diff "$PR_NUMBER" > pr.diff
+      - name: Codex summary
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: npx -y @openai/codex@0.174.0 exec --trust "Summarize the changes in pr.diff for the release notes" > summary.md

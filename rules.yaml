@@ -25100,12 +25100,13 @@ rules:
   severity: ERROR
   message: This job checks out code from a pull request (or the branch behind a workflow_run) on a trigger
     that runs with the base repository's secrets and token, and then tells an agent CLI to trust that
-    workspace. A trusted workspace loads the checkout's own agent settings, hooks, MCP servers, and .env
-    files (and for `claude ultrareview`, the programs its git configuration and Claude Code project settings
-    name), so whoever opened the pull request can run commands in the job before any prompt is read, and
-    take its secrets. Run the agent on a base-branch checkout (check the PR out into a subdirectory and
-    point the agent at it as data), drop the trust switch, or move the job to a pull_request trigger with
-    no secrets.
+    workspace (for example Gemini CLI's --skip-trust, Codex's --trust or --dangerously-bypass-hook-trust,
+    Copilot CLI's --trust-folder). A trusted workspace loads the checkout's own agent settings, hooks,
+    MCP servers, and .env files (for Codex, the checkout's .codex/ config and MCP commands; for `claude
+    ultrareview`, the programs its git configuration and Claude Code project settings name), so whoever
+    opened the pull request can run commands in the job before any prompt is read, and take its secrets.
+    Run the agent on a base-branch checkout (check the PR out into a subdirectory and point the agent
+    at it as data), drop the trust switch, or move the job to a pull_request trigger with no secrets.
   paths:
     include:
     - .github/workflows/*.yml
@@ -25189,11 +25190,12 @@ rules:
                 \    = \\\\?[\"']? (?i:true) (?![\\w])\n  | (?<![\\w$]) CLAUDE_CODE_DISABLE_ULTRAREVIEW_TRUST_CHECK\
                 \ = \\\\?[\"']? (?i:1|true|yes|on) (?![\\w])\n  | (?&pos)\n    (?: (?: gemini | (?&runner)\
                 \ @google/gemini-cli (?&pkgv) ) (?&end) (?&g) (?<=\\s) --skip-trust\n      | (?: codex\
-                \ | (?&runner) @openai/codex (?&pkgv) ) (?&end) (?&g) (?<=\\s) --dangerously-bypass-hook-trust\n\
-                \      | (?: copilot | gh (?&ws) copilot | (?&runner) @github/copilot (?&pkgv) ) (?&end)\
-                \ (?&g) (?<=\\s) --trust-folder\n      | cursor-agent (?&end) (?&g) (?<=\\s) (?: --trust\
-                \ | --approve-mcps )\n      | (?: claude | (?&runner) @anthropic-ai/claude-code (?&pkgv)\
-                \ ) (?&end) (?&g) (?<=\\s) --trust-workspace )\n    (?&end) )"
+                \ | (?&runner) @openai/codex (?&pkgv) ) (?&end) (?&g) (?<=\\s)\n        (?: --dangerously-bypass-hook-trust\n\
+                \          | (?: exec | e | review ) (?&end) (?&g) (?<=\\s) --trust )\n      | (?: copilot\
+                \ | gh (?&ws) copilot | (?&runner) @github/copilot (?&pkgv) ) (?&end) (?&g) (?<=\\s) --trust-folder\n\
+                \      | cursor-agent (?&end) (?&g) (?<=\\s) (?: --trust | --approve-mcps )\n      | (?:\
+                \ claude | (?&runner) @anthropic-ai/claude-code (?&pkgv) ) (?&end) (?&g) (?<=\\s) --trust-workspace\
+                \ )\n    (?&end) )"
         - patterns:
           - pattern-inside: 'uses: $A
 
@@ -25206,7 +25208,7 @@ rules:
           - pattern: 'codex-args: $V'
           - metavariable-regex:
               metavariable: $V
-              regex: (?s).*?(?<![\w-])--dangerously-bypass-hook-trust(?![\w-])
+              regex: (?s).*?(?<![\w-])--(?:dangerously-bypass-hook-trust|trust)(?![\w=-])
     - patterns:
       - pattern-inside: "env:\n  ...\n  $E: $V\n  ...\n...\njobs: $JOBS\n"
       - pattern: '$E: $V'
@@ -25308,6 +25310,9 @@ rules:
     - https://github.com/google-gemini/gemini-cli/blob/v0.65.0/docs/cli/trusted-folders.md
     - https://github.com/google-gemini/gemini-cli/blob/v0.65.0/packages/core/src/utils/trust.ts
     - https://github.com/openai/codex/blob/rust-v0.163.0/codex-rs/utils/cli/src/shared_options.rs
+    - https://github.com/openai/codex/releases/tag/rust-v0.169.0
+    - https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/exec/src/cli.rs
+    - https://github.com/openai/codex-action/blob/v1.14/src/runCodexExec.ts
     - https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference
     - https://cursor.com/docs/cli/reference/parameters
     - https://code.claude.com/docs/en/ultrareview#trust-the-folder-before-the-review-runs

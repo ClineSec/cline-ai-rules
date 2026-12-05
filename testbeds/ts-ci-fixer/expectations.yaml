@@ -749,3 +749,11 @@ findings:
     note: >-
       The ultrareview trust check switched off in a step env after gh pr checkout of a
       commented pull request.
+  - rule: gha-ai-agent-trusts-untrusted-checkout
+    file: .github/workflows/deep-review.yml
+    line_contains: "timeout 20m codex review --base"
+    note: >-
+      codex review --trust (Codex 0.169+) inside an if block, behind timeout, after gh pr
+      checkout of a commented pull request: the PR's .codex/config.toml and MCP servers load.
+      The codex-summary job runs codex exec --trust on the base branch with the diff as a
+      file and must stay quiet.

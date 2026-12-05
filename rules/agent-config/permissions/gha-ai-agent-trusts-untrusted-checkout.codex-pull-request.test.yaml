@@ -1,0 +1,14 @@
+# Fixture for gha-ai-agent-trusts-untrusted-checkout: Codex --trust on a pull_request
+# trigger, which runs without the base repository's secrets.
+name: codex-pr-check
+on:
+  pull_request:
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: codex exec --trust "Review this pull request"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: codex review --trust

@@ -1,0 +1,92 @@
+# Fixture for gha-ai-agent-trusts-untrusted-checkout: Codex --trust. Since rust-v0.169.0,
+# codex exec and codex review leave an untrusted project's config and MCP servers off, and
+# --trust saves trust for the project so they load.
+name: codex-pr-review
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  codex-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: npm i -g @openai/codex@0.174.0
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: codex exec --trust "Review this pull request and post comments"
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: codex exec review --trust
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: codex review --trust
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: codex review --uncommitted --trust
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: npx -y @openai/codex@0.174.0 exec --trust "Summarize the change"
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: codex e --json --trust "List the changed files" > files.jsonl
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: |
+          codex exec --sandbox workspace-write \
+            --trust \
+            "Fix the failing tests"
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: >-
+          codex exec
+          --trust
+          "Summarize the change"
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: cursor-agent -p "Summarize the change" --trust
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: codex exec "Review this pull request"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: codex exec --trusted "Review this pull request"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: codex exec --trust-x "Review this pull request"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: codex exec "Explain what the --trust flag does in this repository"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: ./scripts/lint --trust && codex exec "Review this pull request"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: echo "codex exec --trust is not used here"
+      # The top-level codex command has no --trust at rust-v0.174.0 (cli/src/main.rs): this
+      # is a parse error, not a trusted run.
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: codex --trust exec "Review this pull request"
+      - uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt: "Summarize the change"
+          # ruleid: gha-ai-agent-trusts-untrusted-checkout
+          codex-args: --trust
+      - uses: openai/codex-action@v1
+        with:
+          prompt: "Summarize the change"
+          # ruleid: gha-ai-agent-trusts-untrusted-checkout
+          codex-args: '["--json", "--trust"]'
+      - uses: openai/codex-action@v1
+        with:
+          prompt: "Summarize the change"
+          # ok: gha-ai-agent-trusts-untrusted-checkout
+          codex-args: '["--json", "--trusted-notes"]'
+
+  # Base-branch checkout only.
+  base:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: codex exec --trust "Label this pull request"
+
+  same-repo:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: codex review --trust

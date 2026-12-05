@@ -138,6 +138,16 @@ jobs:
       - run: gh pr checkout ${{ github.event.pull_request.number }}
       - run: copilot -p "Review" --allow-tool 'write'
 
+  # Codex --trust: gha-ai-agent-trusts-untrusted-checkout reports the switch.
+  trust-switch-codex:
+    runs-on: ubuntu-latest
+    steps:
+      # ok: gha-ai-agent-checkout-pr-head
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: codex exec --full-auto --trust "Fix the failing tests"
+
   same-repo:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
