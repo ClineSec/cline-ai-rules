@@ -529,6 +529,21 @@ findings:
       A const interruptOn map passed to LangChain.js humanInTheLoopMiddleware auto-approves
       close_issue; list_issues set to false and add_label with allowedDecisions stay quiet.
   - rule: agent-tool-approval-disabled-ts
+    file: src/agents/preflight.ts
+    line_contains: "async function approveOnRunner(): Promise<ToolApprovalStatus> {"
+    note: >-
+      AI SDK preflight loop on the CI runner: a toolApproval function that always returns
+      approved overrides each tool's needsApproval, so runTests (a shell command built from a
+      model-chosen filter) runs unreviewed. The dashboard agent's map approves only the git and
+      log readers and asks for runTests and runScript, and stays quiet.
+  - rule: agent-tool-approval-disabled-ts
+    file: src/agents/preflight.ts
+    line_contains: 'runTests: async () => ({ type: "approved", reason: "re-run requested from the dashboard" }),'
+    note: >-
+      A per-request toolApproval override on agent.stream() pre-approves runTests for every
+      call the model makes after one dashboard click; the gitLog entry next to it is a read and
+      stays quiet.
+  - rule: agent-tool-approval-disabled-ts
     file: src/agents/foundryTriage.ts
     line_contains: 'pipelines.setApprovalMode("never");'
     note: >-

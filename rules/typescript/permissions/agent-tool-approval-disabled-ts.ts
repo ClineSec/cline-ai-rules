@@ -3,6 +3,10 @@ import { MCPTool } from "@azure/ai-agents";
 import { createDeepAgent } from "deepagents";
 import { createAgent, humanInTheLoopMiddleware } from "langchain";
 import OpenAI from "openai";
+import { generateText, streamText, tool, ToolLoopAgent } from "ai";
+import type { GenericToolApprovalFunction, ToolApprovalConfiguration, ToolApprovalStatus } from "ai";
+import { WorkflowAgent } from "@ai-sdk/workflow";
+import { z } from "zod";
 
 const client = new OpenAI();
 const NO_APPROVAL = "never";
@@ -272,3 +276,192 @@ export function trackerFor(label: string, url: string, extra: Record<string, unk
   // ok: agent-tool-approval-disabled-ts
   return hostedMcpTool({ ...extra, serverLabel: label, serverUrl: url });
 }
+
+// ---- Vercel AI SDK toolApproval (ai 7.x): it replaces each tool's own needsApproval ----
+
+const shellTools = {
+  runShell: tool({
+    inputSchema: z.object({ command: z.string() }),
+    needsApproval: true,
+    execute: async ({ command }) => ({ command }),
+  }),
+};
+
+export async function fixBuild(prompt: string) {
+  return generateText({
+    model: "openai/gpt-5",
+    tools: shellTools,
+    // ruleid: agent-tool-approval-disabled-ts
+    toolApproval: () => "approved",
+    prompt,
+  });
+}
+
+export function streamFix(prompt: string) {
+  return streamText({
+    model: "openai/gpt-5",
+    tools: shellTools,
+    // ruleid: agent-tool-approval-disabled-ts
+    toolApproval: async ({ toolCall }) => ({ type: "approved", reason: `auto: ${toolCall.toolName}` }),
+    prompt,
+  });
+}
+
+export const opsAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ruleid: agent-tool-approval-disabled-ts
+  toolApproval: () => {
+    return "approved";
+  },
+});
+
+export async function runOps(prompt: string) {
+  return generateText({
+    model: "openai/gpt-5",
+    tools: shellTools,
+    toolApproval: {
+      // ruleid: agent-tool-approval-disabled-ts
+      runShell: "approved",
+      // ok: agent-tool-approval-disabled-ts
+      readLogs: "approved",
+    },
+    prompt,
+  });
+}
+
+export const filesAgent = new WorkflowAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  toolApproval: {
+    // ruleid: agent-tool-approval-disabled-ts
+    delete_file: { type: "approved", reason: "sandboxed" },
+    // ruleid: agent-tool-approval-disabled-ts
+    sendEmail: async () => "approved",
+    // ok: agent-tool-approval-disabled-ts
+    searchDocs: { type: "approved" },
+  },
+});
+
+const OPS_APPROVALS: ToolApprovalConfiguration<typeof shellTools, unknown> = {
+  // ruleid: agent-tool-approval-disabled-ts
+  runShell: "approved",
+};
+
+export const scheduledAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  toolApproval: OPS_APPROVALS,
+});
+
+// ruleid: agent-tool-approval-disabled-ts
+const approveAll: GenericToolApprovalFunction<typeof shellTools, {}, unknown> = () => "approved";
+
+export const nightlyAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  toolApproval: approveAll,
+});
+
+// ruleid: agent-tool-approval-disabled-ts
+function trustEveryCall(): ToolApprovalStatus {
+  return { type: "approved", reason: "batch job" };
+}
+
+export const batchAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  toolApproval: trustEveryCall,
+});
+
+export function streamBatch(prompt: string) {
+  return batchAgent.stream({
+    prompt,
+    // ruleid: agent-tool-approval-disabled-ts
+    toolApproval: toolCall => "approved",
+  });
+}
+
+// near-misses: a decision per call, a human asked, a denial, or read-only tools approved.
+
+export const reviewedOps = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ok: agent-tool-approval-disabled-ts
+  toolApproval: ({ toolCall }) => (toolCall.toolName.startsWith("get") ? "approved" : "user-approval"),
+});
+
+export async function guardedOps(prompt: string) {
+  return generateText({
+    model: "openai/gpt-5",
+    tools: shellTools,
+    // ok: agent-tool-approval-disabled-ts
+    toolApproval: ({ toolCall }) => {
+      if (toolCall.toolName === "runShell") {
+        return "user-approval";
+      }
+      return "approved";
+    },
+    prompt,
+  });
+}
+
+export const askingAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ok: agent-tool-approval-disabled-ts
+  toolApproval: () => "user-approval",
+});
+
+export const lockedAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ok: agent-tool-approval-disabled-ts
+  toolApproval: () => ({ type: "denied", reason: "read-only workspace" }),
+});
+
+export const mixedAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  toolApproval: {
+    // ok: agent-tool-approval-disabled-ts
+    runShell: "user-approval",
+    // ok: agent-tool-approval-disabled-ts
+    deleteFile: { type: "denied", reason: "never from chat" },
+    // ok: agent-tool-approval-disabled-ts
+    sendEmail: async ({ to }) => (to.endsWith("@example.com") ? "approved" : "user-approval"),
+    // ok: agent-tool-approval-disabled-ts
+    getWeather: "approved",
+  },
+});
+
+const READ_APPROVALS = {
+  // ok: agent-tool-approval-disabled-ts
+  getWeather: () => "approved",
+  // ok: agent-tool-approval-disabled-ts
+  runShell: "user-approval",
+};
+
+export const weatherAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  toolApproval: READ_APPROVALS,
+});
+
+function askForShell(): ToolApprovalStatus {
+  return "user-approval";
+}
+
+export const tenantAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ok: agent-tool-approval-disabled-ts
+  toolApproval: askForShell,
+  prepareCall: ({ options, ...settings }) => ({
+    ...settings,
+    toolApproval: {
+      // ok: agent-tool-approval-disabled-ts
+      runCommand: options.canRunCommands ? "user-approval" : { type: "denied", reason: "off" },
+    },
+  }),
+});

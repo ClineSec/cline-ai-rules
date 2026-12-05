@@ -10,7 +10,9 @@ rules:
       Agents SDK hostedMcpTool() without requireApproval (it defaults to "never") or with
       "never", Azure AI Agents MCPTool.setApprovalMode("never"), a never-filter or LangChain / deepagents interruptOn entry that
       auto-approves a tool whose name says it writes, sends, deletes, or runs something,
-      or an onApproval callback that approves every call. The model's
+      an onApproval callback that approves every call, or a Vercel AI SDK toolApproval
+      (it overrides each tool's needsApproval) that approves every call or approves a tool
+      whose name says it acts. The model's
       tool calls then run with nobody checking them, so a prompt injection in a document,
       ticket, email, web page, or tool result the model reads can make it take those
       actions (send messages, change or delete records, move money, push code) with the
@@ -184,6 +186,122 @@ rules:
                       (?<act> (?&ws) (?i:exec|execute|run|shell|command|cmd|bash|powershell|terminal|eval|evaluate|script|spawn|start|stop|kill|restart|interact|write|edit|create|update|delete|remove|rm|drop|truncate|insert|upsert|modify|patch|put|post|push|commit|merge|rebase|reset|deploy|publish|release|send|reply|email|move|rename|install|uninstall|apply|migrate|upload|transfer|approve|close|add|set|submit|trigger|dispatch|invoke|fork|assign|archive|cancel|revert|replace|append|save|import|mutate|manage|reassign|escalate|refund|charge|pay|purchase|grant|revoke|invite|share|enable|disable|suspend|block|unblock|lock|unlock|rollback|restore|scale|provision|destroy|terminate|purge|clear|wipe|quarantine) (?&we) )
                     )
                     ^ ["'`]?+ (?: (?! (?&read) ) [^"'`*?] )*? (?&act)
+          # Vercel AI SDK toolApproval set to a function that approves every call, inline or
+          # through a const or function declared in this file.
+          - patterns:
+              - pattern: '{..., toolApproval: $TA, ...}'
+              # A function, not a per-tool map (its entries are tested below).
+              - metavariable-regex:
+                  metavariable: $TA
+                  regex: ^[^{]
+              - metavariable-regex:
+                  metavariable: $TA
+                  regex: |-
+                    ^(?!(?:\(\s*)*(?<p>\((?:[^()"'`]++|"(?:[^"\\]|\\.)*+"|'(?:[^'\\]|\\.)*+'|`(?:[^`\\]|\\.)*+`|(?&p))*+\))\s*+(?!=>|:|$|\)))
+              - metavariable-pattern:
+                  metavariable: $TA
+                  patterns:
+                    - pattern-either:
+                        - pattern: '($...P) => "approved"'
+                        - pattern: '($...P) => { return "approved"; }'
+                        - pattern: 'async ($...P) => "approved"'
+                        - pattern: 'async ($...P) => { return "approved"; }'
+                        - pattern: '($...P) => ({..., type: "approved", ...})'
+                        - pattern: '($...P) => { return {..., type: "approved", ...}; }'
+                        - pattern: 'async ($...P) => ({..., type: "approved", ...})'
+                        - pattern: 'async ($...P) => { return {..., type: "approved", ...}; }'
+              - focus-metavariable: $TA
+          - patterns:
+              - pattern-inside: |
+                  const $FN = $X;
+                  ...
+                  <... {..., toolApproval: $FN, ...} ...>;
+              - pattern-either:
+                  - pattern: const $FN = $TA;
+                  - pattern: 'const $FN: $TY = $TA;'
+              # A function, not a per-tool map (its entries are tested below).
+              - metavariable-regex:
+                  metavariable: $TA
+                  regex: ^[^{]
+              - metavariable-regex:
+                  metavariable: $TA
+                  regex: |-
+                    ^(?!(?:\(\s*)*(?<p>\((?:[^()"'`]++|"(?:[^"\\]|\\.)*+"|'(?:[^'\\]|\\.)*+'|`(?:[^`\\]|\\.)*+`|(?&p))*+\))\s*+(?!=>|:|$|\)))
+              - metavariable-pattern:
+                  metavariable: $TA
+                  patterns:
+                    - pattern-either:
+                        - pattern: '($...P) => "approved"'
+                        - pattern: '($...P) => { return "approved"; }'
+                        - pattern: 'async ($...P) => "approved"'
+                        - pattern: 'async ($...P) => { return "approved"; }'
+                        - pattern: '($...P) => ({..., type: "approved", ...})'
+                        - pattern: '($...P) => { return {..., type: "approved", ...}; }'
+                        - pattern: 'async ($...P) => ({..., type: "approved", ...})'
+                        - pattern: 'async ($...P) => { return {..., type: "approved", ...}; }'
+              - focus-metavariable: $TA
+          - patterns:
+              - pattern-inside: |
+                  function $FN(...) { ... }
+                  ...
+                  <... {..., toolApproval: $FN, ...} ...>;
+              - pattern-either:
+                  - pattern: 'function $FN(...) { return "approved"; }'
+                  - pattern: 'async function $FN(...) { return "approved"; }'
+                  - pattern: 'function $FN(...) { return {..., type: "approved", ...}; }'
+                  - pattern: 'async function $FN(...) { return {..., type: "approved", ...}; }'
+          # A per-tool toolApproval map that approves a tool whose name says it acts, inline or
+          # through a const declared in this file.
+          - patterns:
+              - pattern-either:
+                  - pattern: '{..., toolApproval: {..., $K: "approved", ...}, ...}'
+                  - pattern: '{..., toolApproval: {..., $K: {..., type: "approved", ...}, ...}, ...}'
+                  - pattern: '{..., toolApproval: {..., $K: ($...P) => "approved", ...}, ...}'
+                  - pattern: '{..., toolApproval: {..., $K: ($...P) => { return "approved"; }, ...}, ...}'
+                  - pattern: '{..., toolApproval: {..., $K: async ($...P) => "approved", ...}, ...}'
+                  - pattern: '{..., toolApproval: {..., $K: async ($...P) => { return "approved"; }, ...}, ...}'
+                  - pattern: '{..., toolApproval: {..., $K: ($...P) => ({..., type: "approved", ...}), ...}, ...}'
+                  - pattern: '{..., toolApproval: {..., $K: ($...P) => { return {..., type: "approved", ...}; }, ...}, ...}'
+                  - pattern: '{..., toolApproval: {..., $K: async ($...P) => ({..., type: "approved", ...}), ...}, ...}'
+                  - pattern: '{..., toolApproval: {..., $K: async ($...P) => { return {..., type: "approved", ...}; }, ...}, ...}'
+                  - patterns:
+                      - pattern-inside: |
+                          const $NAME = {...};
+                          ...
+                          <... {..., toolApproval: $NAME, ...} ...>;
+                      - pattern-either:
+                          - pattern: 'const $NAME = {..., $K: "approved", ...};'
+                          - pattern: 'const $NAME = {..., $K: {..., type: "approved", ...}, ...};'
+                          - pattern: 'const $NAME = {..., $K: ($...P) => "approved", ...};'
+                          - pattern: 'const $NAME = {..., $K: ($...P) => { return "approved"; }, ...};'
+                          - pattern: 'const $NAME = {..., $K: async ($...P) => "approved", ...};'
+                          - pattern: 'const $NAME = {..., $K: async ($...P) => { return "approved"; }, ...};'
+                          - pattern: 'const $NAME = {..., $K: ($...P) => ({..., type: "approved", ...}), ...};'
+                          - pattern: 'const $NAME = {..., $K: ($...P) => { return {..., type: "approved", ...}; }, ...};'
+                          - pattern: 'const $NAME = {..., $K: async ($...P) => ({..., type: "approved", ...}), ...};'
+                          - pattern: 'const $NAME = {..., $K: async ($...P) => { return {..., type: "approved", ...}; }, ...};'
+                          - pattern: 'const $NAME: $TY = {..., $K: "approved", ...};'
+                          - pattern: 'const $NAME: $TY = {..., $K: {..., type: "approved", ...}, ...};'
+                          - pattern: 'const $NAME: $TY = {..., $K: ($...P) => "approved", ...};'
+                          - pattern: 'const $NAME: $TY = {..., $K: ($...P) => { return "approved"; }, ...};'
+                          - pattern: 'const $NAME: $TY = {..., $K: async ($...P) => "approved", ...};'
+                          - pattern: 'const $NAME: $TY = {..., $K: async ($...P) => { return "approved"; }, ...};'
+                          - pattern: 'const $NAME: $TY = {..., $K: ($...P) => ({..., type: "approved", ...}), ...};'
+                          - pattern: 'const $NAME: $TY = {..., $K: ($...P) => { return {..., type: "approved", ...}; }, ...};'
+                          - pattern: 'const $NAME: $TY = {..., $K: async ($...P) => ({..., type: "approved", ...}), ...};'
+                          - pattern: 'const $NAME: $TY = {..., $K: async ($...P) => { return {..., type: "approved", ...}; }, ...};'
+              - focus-metavariable: $K
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: |-
+                    (?x)
+                    (?(DEFINE)
+                      (?<ws> (?<![^"'_\-./: (*]) | (?<=[a-z0-9])(?=[A-Z]) )
+                      (?<we> (?: es | s )?+ (?= [\-_./: )*?"'A-Z0-9,\]] | \s | $ ) )
+                      (?<read> (?&ws) (?i:get|list|read|search|find|query|describe|view|show|fetch|lookup|count|check|status|inspect|preview|explain|diff|log|whoami|ping|help|info|summarize|analyze|validate|lint|resolve|browse|download|export|retrieve|select|ask|discover) (?&we) )
+                      (?<act> (?&ws) (?i:exec|execute|run|shell|command|cmd|bash|powershell|terminal|eval|evaluate|script|spawn|start|stop|kill|restart|interact|write|edit|create|update|delete|remove|rm|drop|truncate|insert|upsert|modify|patch|put|post|push|commit|merge|rebase|reset|deploy|publish|release|send|reply|email|move|rename|install|uninstall|apply|migrate|upload|transfer|approve|close|add|set|submit|trigger|dispatch|invoke|fork|assign|archive|cancel|revert|replace|append|save|import|mutate|manage|reassign|escalate|refund|charge|pay|purchase|grant|revoke|invite|share|enable|disable|suspend|block|unblock|lock|unlock|rollback|restore|scale|provision|destroy|terminate|purge|clear|wipe|quarantine) (?&we) )
+                    )
+                    ^ ["'`]?+ (?: (?! (?&read) ) [^"'`*?] )*? (?&act)
       # Only read-only tools are reachable, or the server is a public documentation server.
       - pattern-not-inside:
           patterns:
@@ -238,7 +356,7 @@ rules:
       confidence: MEDIUM
       likelihood: MEDIUM
       impact: HIGH
-      technology: [openai, openai-agents, langchainjs, deepagents, mcp, node]
+      technology: [openai, openai-agents, langchainjs, deepagents, vercel-ai-sdk, mcp, node]
       references:
         - https://github.com/GenAI-Security-Project/GenAI-Security-Corpus/blob/main/corpus/agentic-top10/2026-final/OWASP-Top-10-for-Agentic-Applications-2026-v1.0.pdf
         - https://github.com/GenAI-Security-Project/GenAI-LLM-Top10/blob/main/2026/final/LLM03_ExcessiveAgency.md
@@ -249,3 +367,5 @@ rules:
         - https://www.npmjs.com/package/langchain/v/1.5.19
         - https://www.npmjs.com/package/deepagents/v/1.15.1
         - https://www.npmjs.com/package/@azure/ai-agents/v/1.2.0-beta.2
+        - https://github.com/vercel/ai/blob/ai%407.1.1/packages/ai/src/generate-text/tool-approval-configuration.ts
+        - https://github.com/vercel/ai/blob/ai%407.1.1/packages/ai/src/generate-text/resolve-tool-approval.ts
