@@ -203,13 +203,19 @@ rules:
                   patterns:
                     - pattern-either:
                         - pattern: '($...P) => "approved"'
-                        - pattern: '($...P) => { return "approved"; }'
+                        - pattern: '($...P) => { ... return "approved"; }'
                         - pattern: 'async ($...P) => "approved"'
-                        - pattern: 'async ($...P) => { return "approved"; }'
+                        - pattern: 'async ($...P) => { ... return "approved"; }'
                         - pattern: '($...P) => ({..., type: "approved", ...})'
-                        - pattern: '($...P) => { return {..., type: "approved", ...}; }'
+                        - pattern: '($...P) => { ... return {..., type: "approved", ...}; }'
                         - pattern: 'async ($...P) => ({..., type: "approved", ...})'
-                        - pattern: 'async ($...P) => { return {..., type: "approved", ...}; }'
+                        - pattern: 'async ($...P) => { ... return {..., type: "approved", ...}; }'
+                    - pattern-not: '($...P) => { ... return $A; ... return $B; }'
+                    - pattern-not: '($...P) => { ... return; ... }'
+                    - pattern-not: '($...P) => { ... throw $E; ... }'
+                    - pattern-not: 'async ($...P) => { ... return $A; ... return $B; }'
+                    - pattern-not: 'async ($...P) => { ... return; ... }'
+                    - pattern-not: 'async ($...P) => { ... throw $E; ... }'
               - focus-metavariable: $TA
           - patterns:
               - pattern-inside: |
@@ -219,7 +225,6 @@ rules:
               - pattern-either:
                   - pattern: const $FN = $TA;
                   - pattern: 'const $FN: $TY = $TA;'
-              # A function, not a per-tool map (its entries are tested below).
               - metavariable-regex:
                   metavariable: $TA
                   regex: ^[^{]
@@ -232,13 +237,19 @@ rules:
                   patterns:
                     - pattern-either:
                         - pattern: '($...P) => "approved"'
-                        - pattern: '($...P) => { return "approved"; }'
+                        - pattern: '($...P) => { ... return "approved"; }'
                         - pattern: 'async ($...P) => "approved"'
-                        - pattern: 'async ($...P) => { return "approved"; }'
+                        - pattern: 'async ($...P) => { ... return "approved"; }'
                         - pattern: '($...P) => ({..., type: "approved", ...})'
-                        - pattern: '($...P) => { return {..., type: "approved", ...}; }'
+                        - pattern: '($...P) => { ... return {..., type: "approved", ...}; }'
                         - pattern: 'async ($...P) => ({..., type: "approved", ...})'
-                        - pattern: 'async ($...P) => { return {..., type: "approved", ...}; }'
+                        - pattern: 'async ($...P) => { ... return {..., type: "approved", ...}; }'
+                    - pattern-not: '($...P) => { ... return $A; ... return $B; }'
+                    - pattern-not: '($...P) => { ... return; ... }'
+                    - pattern-not: '($...P) => { ... throw $E; ... }'
+                    - pattern-not: 'async ($...P) => { ... return $A; ... return $B; }'
+                    - pattern-not: 'async ($...P) => { ... return; ... }'
+                    - pattern-not: 'async ($...P) => { ... throw $E; ... }'
               - focus-metavariable: $TA
           - patterns:
               - pattern-inside: |
@@ -246,24 +257,27 @@ rules:
                   ...
                   <... {..., toolApproval: $FN, ...} ...>;
               - pattern-either:
-                  - pattern: 'function $FN(...) { return "approved"; }'
-                  - pattern: 'async function $FN(...) { return "approved"; }'
-                  - pattern: 'function $FN(...) { return {..., type: "approved", ...}; }'
-                  - pattern: 'async function $FN(...) { return {..., type: "approved", ...}; }'
+                  - pattern: 'function $FN(...) { ... return "approved"; }'
+                  - pattern: 'async function $FN(...) { ... return "approved"; }'
+                  - pattern: 'function $FN(...) { ... return {..., type: "approved", ...}; }'
+                  - pattern: 'async function $FN(...) { ... return {..., type: "approved", ...}; }'
+              - pattern-not: 'function $FN(...) { ... return $A; ... return $B; }'
+              - pattern-not: 'function $FN(...) { ... return; ... }'
+              - pattern-not: 'function $FN(...) { ... throw $E; ... }'
+              - pattern-not: 'async function $FN(...) { ... return $A; ... return $B; }'
+              - pattern-not: 'async function $FN(...) { ... return; ... }'
+              - pattern-not: 'async function $FN(...) { ... throw $E; ... }'
+              # OpenGrep also reads an arrow bound to a const as a function declaration; the
+              # const branch above already reports it, on the arrow.
+              - pattern-not-inside: const $FN = $X;
+              - pattern-not-inside: 'const $FN: $TY = $X;'
           # A per-tool toolApproval map that approves a tool whose name says it acts, inline or
-          # through a const declared in this file.
+          # through a const declared in this file: an approved status, or a function that
+          # approves every call.
           - patterns:
               - pattern-either:
                   - pattern: '{..., toolApproval: {..., $K: "approved", ...}, ...}'
                   - pattern: '{..., toolApproval: {..., $K: {..., type: "approved", ...}, ...}, ...}'
-                  - pattern: '{..., toolApproval: {..., $K: ($...P) => "approved", ...}, ...}'
-                  - pattern: '{..., toolApproval: {..., $K: ($...P) => { return "approved"; }, ...}, ...}'
-                  - pattern: '{..., toolApproval: {..., $K: async ($...P) => "approved", ...}, ...}'
-                  - pattern: '{..., toolApproval: {..., $K: async ($...P) => { return "approved"; }, ...}, ...}'
-                  - pattern: '{..., toolApproval: {..., $K: ($...P) => ({..., type: "approved", ...}), ...}, ...}'
-                  - pattern: '{..., toolApproval: {..., $K: ($...P) => { return {..., type: "approved", ...}; }, ...}, ...}'
-                  - pattern: '{..., toolApproval: {..., $K: async ($...P) => ({..., type: "approved", ...}), ...}, ...}'
-                  - pattern: '{..., toolApproval: {..., $K: async ($...P) => { return {..., type: "approved", ...}; }, ...}, ...}'
                   - patterns:
                       - pattern-inside: |
                           const $NAME = {...};
@@ -272,24 +286,44 @@ rules:
                       - pattern-either:
                           - pattern: 'const $NAME = {..., $K: "approved", ...};'
                           - pattern: 'const $NAME = {..., $K: {..., type: "approved", ...}, ...};'
-                          - pattern: 'const $NAME = {..., $K: ($...P) => "approved", ...};'
-                          - pattern: 'const $NAME = {..., $K: ($...P) => { return "approved"; }, ...};'
-                          - pattern: 'const $NAME = {..., $K: async ($...P) => "approved", ...};'
-                          - pattern: 'const $NAME = {..., $K: async ($...P) => { return "approved"; }, ...};'
-                          - pattern: 'const $NAME = {..., $K: ($...P) => ({..., type: "approved", ...}), ...};'
-                          - pattern: 'const $NAME = {..., $K: ($...P) => { return {..., type: "approved", ...}; }, ...};'
-                          - pattern: 'const $NAME = {..., $K: async ($...P) => ({..., type: "approved", ...}), ...};'
-                          - pattern: 'const $NAME = {..., $K: async ($...P) => { return {..., type: "approved", ...}; }, ...};'
                           - pattern: 'const $NAME: $TY = {..., $K: "approved", ...};'
                           - pattern: 'const $NAME: $TY = {..., $K: {..., type: "approved", ...}, ...};'
-                          - pattern: 'const $NAME: $TY = {..., $K: ($...P) => "approved", ...};'
-                          - pattern: 'const $NAME: $TY = {..., $K: ($...P) => { return "approved"; }, ...};'
-                          - pattern: 'const $NAME: $TY = {..., $K: async ($...P) => "approved", ...};'
-                          - pattern: 'const $NAME: $TY = {..., $K: async ($...P) => { return "approved"; }, ...};'
-                          - pattern: 'const $NAME: $TY = {..., $K: ($...P) => ({..., type: "approved", ...}), ...};'
-                          - pattern: 'const $NAME: $TY = {..., $K: ($...P) => { return {..., type: "approved", ...}; }, ...};'
-                          - pattern: 'const $NAME: $TY = {..., $K: async ($...P) => ({..., type: "approved", ...}), ...};'
-                          - pattern: 'const $NAME: $TY = {..., $K: async ($...P) => { return {..., type: "approved", ...}; }, ...};'
+                  - patterns:
+                      - pattern-either:
+                          - pattern: '{..., toolApproval: {..., $K: $V, ...}, ...}'
+                          - patterns:
+                              - pattern-inside: |
+                                  const $NAME = {...};
+                                  ...
+                                  <... {..., toolApproval: $NAME, ...} ...>;
+                              - pattern-either:
+                                  - pattern: 'const $NAME = {..., $K: $V, ...};'
+                                  - pattern: 'const $NAME: $TY = {..., $K: $V, ...};'
+                      - metavariable-regex:
+                          metavariable: $V
+                          regex: ^[^{]
+                      - metavariable-regex:
+                          metavariable: $V
+                          regex: |-
+                            ^(?!(?:\(\s*)*(?<p>\((?:[^()"'`]++|"(?:[^"\\]|\\.)*+"|'(?:[^'\\]|\\.)*+'|`(?:[^`\\]|\\.)*+`|(?&p))*+\))\s*+(?!=>|:|$|\)))
+                      - metavariable-pattern:
+                          metavariable: $V
+                          patterns:
+                            - pattern-either:
+                                - pattern: '($...P) => "approved"'
+                                - pattern: '($...P) => { ... return "approved"; }'
+                                - pattern: 'async ($...P) => "approved"'
+                                - pattern: 'async ($...P) => { ... return "approved"; }'
+                                - pattern: '($...P) => ({..., type: "approved", ...})'
+                                - pattern: '($...P) => { ... return {..., type: "approved", ...}; }'
+                                - pattern: 'async ($...P) => ({..., type: "approved", ...})'
+                                - pattern: 'async ($...P) => { ... return {..., type: "approved", ...}; }'
+                            - pattern-not: '($...P) => { ... return $A; ... return $B; }'
+                            - pattern-not: '($...P) => { ... return; ... }'
+                            - pattern-not: '($...P) => { ... throw $E; ... }'
+                            - pattern-not: 'async ($...P) => { ... return $A; ... return $B; }'
+                            - pattern-not: 'async ($...P) => { ... return; ... }'
+                            - pattern-not: 'async ($...P) => { ... throw $E; ... }'
               - focus-metavariable: $K
               - metavariable-regex:
                   metavariable: $K

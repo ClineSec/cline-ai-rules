@@ -29,7 +29,7 @@ and there are no real credentials. Expected findings are listed in `expectations
 | `src/agents/statusNotes.ts` | Status-page notes for CI outages posted through the Responses API's hosted MCP tool |
 | `src/agents/foundryTriage.ts` | Build-failure triage agent on Azure AI Foundry Agent Service (`@azure/ai-agents`) with pipeline and artifact MCP servers |
 | `src/agents/backlog.ts` | Flaky-test backlog groomer on LangChain.js with human-in-the-loop review |
-| `src/agents/preflight.ts` | AI SDK tool loop that reruns failing tests and reads the log before a fixer session, with `toolApproval` policies for the unattended runner, the dashboard, and a dashboard re-run |
+| `src/agents/preflight.ts` | AI SDK tool loop that reruns failing tests and reads the log before a fixer session, with `toolApproval` policies for the unattended runner, a nightly run that blocks scripts, the dashboard, and a dashboard re-run |
 | `test/` | Vitest tests |
 | `.github/workflows/` | The fixer as a `workflow_run` job, `/bot` comment commands, and agent reviews of fork pull requests in Actions |
 | `.vscode/mcp.json`, `.windsurf/mcp_config.json`, `.zed/settings.json` | MCP servers the team's editors connect to (CI log search, flake history, a runner debug endpoint; Zed calls them context servers); the Windsurf file is a shared copy of `~/.codeium/windsurf/mcp_config.json` |

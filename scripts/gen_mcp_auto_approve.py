@@ -972,26 +972,47 @@ TA_STATUS = ['"approved"', '{..., type: "approved", ...}']
 
 
 def ta_functions():
-    """Function shapes whose body is nothing but an approved status."""
+    """Arrow shapes that end by approving. Statements may come first (a log line, an audit
+    call); ta_approves_all() drops the ones that can also end another way."""
     out = []
     for st in TA_STATUS:
         body = f"({st})" if st.startswith("{") else st
         for a in ("", "async "):
             out.append(f"{a}($...P) => {body}")
-            out.append(f"{a}($...P) => {{ return {st}; }}")
+            out.append(f"{a}($...P) => {{ ... return {st}; }}")
     return out
 
 
-# Guards before a metavariable-pattern on a toolApproval value: a function, not a per-tool map
-# (metavariable-pattern would find an approving entry function inside the map; the map branch
-# tests entries by tool name), and not a value that crashes OpenGrep (NOT_PAREN_RECEIVER).
-TA_IS_FUNCTION = ("              # A function, not a per-tool map (its entries are tested below).\n"
-                  + mvr("$TA", "^[^{]", 14) + paren_guard("$TA", 14))
+def ta_other_exits(head, pad):
+    """pattern-not lines for a function (`head` is everything before its body) that can end
+    without approving: a second return (an if, switch, or catch that returns something else),
+    a bare return (undefined, "not-applicable"), or a throw."""
+    return "".join(f"{pad}- pattern-not: '{head} {{ {b} }}'\n" for b in (
+        "... return $A; ... return $B;", "... return; ...", "... throw $E; ..."))
 
 
-def ta_lines(pattern_of, indent):
+def ta_is_function(var, n):
+    """Guards before a metavariable-pattern on a toolApproval value: a function, not a per-tool
+    map (metavariable-pattern would find an approving entry function inside the map; the map
+    branch tests entries by tool name) or an object status, and not a value that crashes
+    OpenGrep (NOT_PAREN_RECEIVER)."""
+    return mvr(var, "^[^{]", n) + paren_guard(var, n)
+
+
+def ta_approves_all(var, n):
+    """A metavariable-pattern: `var` is an arrow function that approves every call."""
+    pad = " " * n
+    s = (f"{pad}- metavariable-pattern:\n{pad}    metavariable: {var}\n{pad}    patterns:\n"
+         f"{pad}      - pattern-either:\n")
+    s += "".join(f"{pad}          - pattern: '{f}'\n" for f in ta_functions())
+    for a in ("", "async "):
+        s += ta_other_exits(f"{a}($...P) =>", pad + "      ")
+    return s
+
+
+def ta_status_lines(pattern_of, indent):
     pad = " " * indent
-    return "".join(f"{pad}- pattern: '{pattern_of(v)}'\n" for v in TA_STATUS + ta_functions())
+    return "".join(f"{pad}- pattern: '{pattern_of(v)}'\n" for v in TA_STATUS)
 
 
 def approval_ts_rule():
@@ -1139,14 +1160,10 @@ def approval_ts_rule():
           # through a const or function declared in this file.
           - patterns:
               - pattern: '{..., toolApproval: $TA, ...}'
+              # A function, not a per-tool map (its entries are tested below).
 """
-    s += TA_IS_FUNCTION
-    s += """              - metavariable-pattern:
-                  metavariable: $TA
-                  patterns:
-                    - pattern-either:
-"""
-    s += "".join(f"                        - pattern: '{f}'\n" for f in ta_functions())
+    s += ta_is_function("$TA", 14)
+    s += ta_approves_all("$TA", 14)
     s += """              - focus-metavariable: $TA
           - patterns:
               - pattern-inside: |
@@ -1157,13 +1174,8 @@ def approval_ts_rule():
                   - pattern: const $FN = $TA;
                   - pattern: 'const $FN: $TY = $TA;'
 """
-    s += TA_IS_FUNCTION
-    s += """              - metavariable-pattern:
-                  metavariable: $TA
-                  patterns:
-                    - pattern-either:
-"""
-    s += "".join(f"                        - pattern: '{f}'\n" for f in ta_functions())
+    s += ta_is_function("$TA", 14)
+    s += ta_approves_all("$TA", 14)
     s += """              - focus-metavariable: $TA
           - patterns:
               - pattern-inside: |
@@ -1172,14 +1184,21 @@ def approval_ts_rule():
                   <... {..., toolApproval: $FN, ...} ...>;
               - pattern-either:
 """
-    s += "".join(f"                  - pattern: '{a}function $FN(...) {{ return {st}; }}'\n"
+    s += "".join(f"                  - pattern: '{a}function $FN(...) {{ ... return {st}; }}'\n"
                  for st in TA_STATUS for a in ("", "async "))
-    s += """          # A per-tool toolApproval map that approves a tool whose name says it acts, inline or
-          # through a const declared in this file.
+    for a in ("", "async "):
+        s += ta_other_exits(f"{a}function $FN(...)", " " * 14)
+    s += """              # OpenGrep also reads an arrow bound to a const as a function declaration; the
+              # const branch above already reports it, on the arrow.
+              - pattern-not-inside: const $FN = $X;
+              - pattern-not-inside: 'const $FN: $TY = $X;'
+          # A per-tool toolApproval map that approves a tool whose name says it acts, inline or
+          # through a const declared in this file: an approved status, or a function that
+          # approves every call.
           - patterns:
               - pattern-either:
 """
-    s += ta_lines(lambda v: "{..., toolApproval: {..., $K: " + v + ", ...}, ...}", 18)
+    s += ta_status_lines(lambda v: "{..., toolApproval: {..., $K: " + v + ", ...}, ...}", 18)
     s += """                  - patterns:
                       - pattern-inside: |
                           const $NAME = {...};
@@ -1187,8 +1206,22 @@ def approval_ts_rule():
                           <... {..., toolApproval: $NAME, ...} ...>;
                       - pattern-either:
 """
-    s += ta_lines(lambda v: "const $NAME = {..., $K: " + v + ", ...};", 26)
-    s += ta_lines(lambda v: "const $NAME: $TY = {..., $K: " + v + ", ...};", 26)
+    s += ta_status_lines(lambda v: "const $NAME = {..., $K: " + v + ", ...};", 26)
+    s += ta_status_lines(lambda v: "const $NAME: $TY = {..., $K: " + v + ", ...};", 26)
+    s += """                  - patterns:
+                      - pattern-either:
+                          - pattern: '{..., toolApproval: {..., $K: $V, ...}, ...}'
+                          - patterns:
+                              - pattern-inside: |
+                                  const $NAME = {...};
+                                  ...
+                                  <... {..., toolApproval: $NAME, ...} ...>;
+                              - pattern-either:
+                                  - pattern: 'const $NAME = {..., $K: $V, ...};'
+                                  - pattern: 'const $NAME: $TY = {..., $K: $V, ...};'
+"""
+    s += ta_is_function("$V", 22)
+    s += ta_approves_all("$V", 22)
     s += """              - focus-metavariable: $K
 """
     s += mvr("$K", HITL_KEY, 14, literal=True)

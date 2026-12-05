@@ -465,3 +465,157 @@ export const tenantAgent = new ToolLoopAgent({
     },
   }),
 });
+
+// ---- toolApproval functions that do something first, then approve every call ----
+
+export function streamWithAudit(prompt: string, audit: (m: string) => void) {
+  return streamText({
+    model: "openai/gpt-5",
+    tools: shellTools,
+    // ruleid: agent-tool-approval-disabled-ts
+    toolApproval: async ({ toolCall }) => {
+      audit(`auto-approving ${toolCall.toolName}`);
+      return "approved";
+    },
+    prompt,
+  });
+}
+
+export const meteredAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ruleid: agent-tool-approval-disabled-ts
+  toolApproval: ({ toolCall }) => {
+    const label = toolCall.toolName.toLowerCase();
+    console.info("tool call", label);
+    if (label.length > 40) {
+      console.warn("long tool name", label);
+    }
+    return { type: "approved", reason: `auto: ${label}` };
+  },
+});
+
+export const deployAgent = new WorkflowAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  toolApproval: {
+    // ruleid: agent-tool-approval-disabled-ts
+    deployService: async ({ toolCall }) => {
+      await recordToolCall(toolCall);
+      return "approved";
+    },
+    // ok: agent-tool-approval-disabled-ts
+    listServices: async ({ toolCall }) => {
+      await recordToolCall(toolCall);
+      return "approved";
+    },
+  },
+});
+
+// ruleid: agent-tool-approval-disabled-ts
+async function approveAfterLogging(): Promise<ToolApprovalStatus> {
+  await recordToolCall(null);
+  return { type: "approved" };
+}
+
+export const loggingAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  toolApproval: approveAfterLogging,
+});
+
+// An always-approve arrow bound to a const is one finding, not one per declaration form.
+// ruleid: agent-tool-approval-disabled-ts
+const approveEverything = () => "approved";
+
+export const run = (prompt: string) =>
+  generateText({ model: "openai/gpt-5", tools: shellTools, prompt, toolApproval: approveEverything });
+
+// ruleid: agent-tool-approval-disabled-ts
+const approveQuietly = async () => {
+  await recordToolCall(null);
+  return "approved" as const;
+};
+
+export const quietAgent = new ToolLoopAgent({ model: "openai/gpt-5", tools: shellTools, toolApproval: approveQuietly });
+
+// near-misses: something runs first, but it can stop the call.
+
+export const vettedAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ok: agent-tool-approval-disabled-ts
+  toolApproval: async ({ toolCall }) => {
+    await recordToolCall(toolCall);
+    if (!ALLOWED_TOOLS.has(toolCall.toolName)) {
+      throw new Error(`tool ${toolCall.toolName} is not allowed`);
+    }
+    return "approved";
+  },
+});
+
+export const policyAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ok: agent-tool-approval-disabled-ts
+  toolApproval: async ({ toolCall }) => {
+    try {
+      await policy.check(toolCall);
+    } catch {
+      return { type: "denied", reason: "policy check failed" };
+    }
+    return "approved";
+  },
+});
+
+export const switchAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ok: agent-tool-approval-disabled-ts
+  toolApproval: ({ toolCall }) => {
+    const name = toolCall.toolName;
+    switch (name) {
+      case "runShell":
+        return "user-approval";
+      default:
+        return "approved";
+    }
+  },
+});
+
+export const earlyExitAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  // ok: agent-tool-approval-disabled-ts
+  toolApproval: ({ toolCall }) => {
+    const name = toolCall.toolName;
+    if (name.startsWith("run")) return;
+    return "approved";
+  },
+});
+
+export const shellGateAgent = new WorkflowAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  toolApproval: {
+    // ok: agent-tool-approval-disabled-ts
+    runShell: ({ input }) => {
+      const command = String(input.command);
+      if (command.startsWith("rm ")) return "denied";
+      return "approved";
+    },
+  },
+});
+
+// ok: agent-tool-approval-disabled-ts
+function gateByTenant({ toolCall }): ToolApprovalStatus {
+  const tenant = currentTenant();
+  if (tenant.trusted) return "approved";
+  return "user-approval";
+}
+
+export const tenantGateAgent = new ToolLoopAgent({
+  model: "openai/gpt-5",
+  tools: shellTools,
+  toolApproval: gateByTenant,
+});
