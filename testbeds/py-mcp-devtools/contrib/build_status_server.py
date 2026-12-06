@@ -12,8 +12,13 @@ os.environ.setdefault("FASTMCP_HOST", "0.0.0.0")
 os.environ.setdefault("FASTMCP_PORT", "8044")
 
 from fastmcp import FastMCP  # noqa: E402
+from starlette.requests import Request  # noqa: E402
+from starlette.responses import JSONResponse  # noqa: E402
 
 BUILDS_DIR = "/srv/builds"
+VM_NAMES = ("localhost", "127.0.0.1", "build-vm.internal.invalid")
+VM_ADDRESSES = ("127.0.0.1", "::1")
+RETRY_QUEUE: list[str] = []
 
 status = FastMCP("build-status", instructions="Recent builds and their logs on the build VM.")
 
@@ -41,6 +46,32 @@ def build_log(build_id: str, lines: int = 100) -> str:
         timeout=10,
     )
     return out.stdout
+
+
+def _is_loopback_name(hostname: str | None) -> bool:
+    return (hostname or "").lower() in VM_NAMES
+
+
+# The VM's cron job retries flaky builds through this route; job containers must not.
+@status.custom_route("/builds/retry", methods=["POST"])
+async def retry_build(request: Request) -> JSONResponse:
+    if not _is_loopback_name(request.url.hostname):
+        return JSONResponse({"error": "retries are only accepted from the build VM"}, status_code=403)
+    body = await request.json()
+    RETRY_QUEUE.append(str(body["build_id"]))
+    return JSONResponse({"queued": len(RETRY_QUEUE)})
+
+
+# Cancelling also checks where the request came from, which a job container can't fake.
+@status.custom_route("/builds/cancel", methods=["POST"])
+async def cancel_build(request: Request) -> JSONResponse:
+    client = request.client
+    if not _is_loopback_name(request.url.hostname) or not (client and client.host in VM_ADDRESSES):
+        return JSONResponse({"error": "cancels are only accepted from the build VM"}, status_code=403)
+    body = await request.json()
+    if str(body["build_id"]) in RETRY_QUEUE:
+        RETRY_QUEUE.remove(str(body["build_id"]))
+    return JSONResponse({"queued": len(RETRY_QUEUE)})
 
 
 if __name__ == "__main__":

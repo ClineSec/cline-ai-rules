@@ -345,6 +345,30 @@ findings:
       its settings, so this HTTP run with no host= listens on every interface, and the server
       has no auth. coverage_server.py does the same with a JWTVerifier on the constructor and
       stays quiet (mcp-http-transport-without-host-validation stays quiet on both).
+  - rule: mcp-custom-route-without-auth
+    file: devtools/hosted.py
+    line_contains: '@hosted.custom_route("/admin/cache", methods=CACHE_ADMIN_METHODS)'
+    note: >-
+      The shared-cluster server needs a bearer token on /mcp (token_verifier and auth), but the
+      cache-flush route, POST and DELETE from a tuple constant, sits outside that auth and checks
+      nothing. /healthz (GET), /admin/reindex (an admin key compared with hmac.compare_digest),
+      and /hooks/github (a signature-checking decorator under the registration) stay quiet.
+  - rule: mcp-custom-route-without-auth
+    file: contrib/build_status_server.py
+    line_contains: '@status.custom_route("/builds/retry", methods=["POST"])'
+    note: >-
+      A "VM only" retry route whose only guard hands request.url.hostname, which Starlette
+      builds from the client's Host header, to a helper; any job container can send
+      Host: localhost. /builds/cancel, which also checks the peer address through
+      client = request.client, and coverage_server.py's custom routes (a GET badge, and an
+      upload that checks get_access_token()) stay quiet.
+  - rule: mcp-custom-route-without-auth
+    file: devtools/hosted.py
+    line_contains: '@hosted.custom_route("/admin/notes", methods=["POST"])'
+    note: >-
+      The deploy hook's release-note route on the same authenticated server checks nothing:
+      count_tokens() is an LLM context budget and the Idempotency-Key header dedupes
+      deliveries, neither is a credential.
   - rule: mcp-server-bind-all-interfaces-config-py
     file: contrib/build_status_server.py
     line_contains: 'os.environ.setdefault("FASTMCP_HOST", "0.0.0.0")'

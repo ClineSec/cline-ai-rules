@@ -46683,6 +46683,422 @@ rules:
     - ASI02 - Tool Misuse and Exploitation
     - MCP02:2025 - Privilege Escalation via Scope Creep
     - v1.01-C9.3.1 - Component Isolation and Tool Authorization
+- id: mcp-custom-route-without-auth
+  languages:
+  - python
+  severity: WARNING
+  message: 'This custom HTTP route changes state but checks no credential of its own, or only checks that
+    the Host header says localhost. Routes added with `custom_route` sit outside the MCP server''s authentication:
+    fastmcp and the MCP SDK protect only the MCP endpoint, so anyone who can reach the port, or a web
+    page using DNS rebinding, can call this route even when `/mcp` needs a token. The Host header (and
+    `request.url.hostname`, which Starlette builds from it) is set by the client, so `Host: localhost`
+    passes from anywhere. Check a credential in the handler (the Authorization or an API-key header compared
+    with `hmac.compare_digest`, or `get_access_token()` / `request.user` from the server''s auth provider),
+    or, for a local-only route, check the peer address `request.client.host` against 127.0.0.1 and ::1.
+    To serve authenticated HTTP routes next to the server, mount it in a FastAPI or Starlette app with
+    auth on those routes.'
+  patterns:
+  - pattern-regex: (?s)\A(?=.*?\.custom_route\s*\().*
+  - pattern-either:
+    - pattern-either:
+      - pattern: "@$S.custom_route($PATH, [..., \"=~/(?i)^(post|put|patch|delete)$/\", ...], ...)\ndef\
+          \ $FN(...):\n    ...\n"
+      - pattern: "@$S.custom_route($PATH, ..., methods=[..., \"=~/(?i)^(post|put|patch|delete)$/\", ...],\
+          \ ...)\ndef $FN(...):\n    ...\n"
+      - pattern: "@$S.custom_route(..., path=$PATH, methods=[..., \"=~/(?i)^(post|put|patch|delete)$/\"\
+          , ...], ...)\ndef $FN(...):\n    ...\n"
+      - pattern: "@$S.custom_route($PATH, (..., \"=~/(?i)^(post|put|patch|delete)$/\", ...), ...)\ndef\
+          \ $FN(...):\n    ...\n"
+      - pattern: "@$S.custom_route($PATH, ..., methods=(..., \"=~/(?i)^(post|put|patch|delete)$/\", ...),\
+          \ ...)\ndef $FN(...):\n    ...\n"
+      - pattern: "@$S.custom_route(..., path=$PATH, methods=(..., \"=~/(?i)^(post|put|patch|delete)$/\"\
+          , ...), ...)\ndef $FN(...):\n    ...\n"
+    - patterns:
+      - pattern-either:
+        - pattern-inside: '$M = [..., "=~/(?i)^(post|put|patch|delete)$/", ...]
+
+            ...
+
+            '
+        - pattern-inside: '$M = (..., "=~/(?i)^(post|put|patch|delete)$/", ...)
+
+            ...
+
+            '
+      - pattern-either:
+        - pattern: "@$S.custom_route($PATH, $M, ...)\ndef $FN(...):\n    ...\n"
+        - pattern: "@$S.custom_route($PATH, ..., methods=$M, ...)\ndef $FN(...):\n    ...\n"
+        - pattern: "@$S.custom_route(..., path=$PATH, methods=$M, ...)\ndef $FN(...):\n    ...\n"
+  - metavariable-regex:
+      metavariable: $PATH
+      regex: ^(?!.*(?i:oauth|callback|authorize|/token\b|/register\b|/auth\b|login|logout|sign_?in|sign_?up|\.well-known)).*
+  - pattern-not:
+      patterns:
+      - pattern: "@$CS.custom_route(...)\ndef $CFN(...):\n    $...CHECKED\n"
+      - metavariable-pattern:
+          metavariable: $...CHECKED
+          pattern-either:
+          - patterns:
+            - pattern: $CHECK(...)
+            - metavariable-regex:
+                metavariable: $CHECK
+                regex: (?i)^(?:(?:.*\.)?jwt\.decode|(?:.*\.)?(?!_*(?:create|issue|generate|gen|make|mint|new|add|count|num|estimate|calc|calculate|truncate|trim|rotate|revoke|refresh|store|save|set|update|reset|change|delete|remove|list|hash|log|print|format|encode|send)_)(?!token_(?:hex|bytes|urlsafe)$)(?!\w*tokeni[sz])(?!\w*tokens?_(?:count|len|usage|used|limit|budget))(?!\w*(?:count|num|max|n)_?tokens)\w*?(?:compare_digest|auth(?!or(?!i[sz]))|token|api_?key|credential|bearer|jwt|signature|verify|permission|password|peer)\w*)$
+          - patterns:
+            - pattern-either:
+              - pattern: $H.get("=~/(?i)^(?:authorization|proxy-authorization|cookie|key|sig|(?![\w-]*(?:(?:max|count|num)[-_]?tokens?|tokens?[-_](?:count|limit|budget|used|usage)))[\w-]*(?:(?:api|access|admin|auth|secret|private|client|service|master|app|signing)[-_]?key|token|secret|signature|auth(?!or(?!i[sz])))[\w-]*)$/",
+                  ...)
+              - pattern: $H["=~/(?i)^(?:authorization|proxy-authorization|cookie|key|sig|(?![\w-]*(?:(?:max|count|num)[-_]?tokens?|tokens?[-_](?:count|limit|budget|used|usage)))[\w-]*(?:(?:api|access|admin|auth|secret|private|client|service|master|app|signing)[-_]?key|token|secret|signature|auth(?!or(?!i[sz])))[\w-]*)$/"]
+            - metavariable-regex:
+                metavariable: $H
+                regex: (?i)^(?:.*\.)?\w*(?:headers|query_params|params)$
+          - pattern: $RQ.cookies
+          - pattern: $RQ.user.is_authenticated
+          - pattern: $RQ.scope["=~/^(?:user|auth|client)$/"]
+          - pattern: $RQ.client.host
+          - pattern: getattr($RQ.client, "host", ...)
+          - pattern: $RQ.client[0]
+          - pattern: $PH, $PP = $RQ.client
+          - patterns:
+            - pattern-inside: '$PC = $RQ.client
+
+                ...
+
+                '
+            - pattern: $PC.host
+          - patterns:
+            - pattern-either:
+              - pattern: $RQ.user
+              - pattern: $RQ.auth
+            - metavariable-regex:
+                metavariable: $RQ
+                regex: (?i)^(?:\w*request|req)$
+  - pattern-not-regex: (?m)^[ \t]*\K@[ \t]*[\w.]*custom_route\s*\((?:(?![ \t]*(?:async[ \t]+)?def\b)[^\n]*\n)*?[
+      \t]*@[ \t]*(?i:(?:[\w.]*\.)?(?:requires|(?!_*(?:create|issue|generate|gen|make|mint|new|add|count|num|estimate|calc|calculate|truncate|trim|rotate|revoke|refresh|store|save|set|update|reset|change|delete|remove|list|hash|log|print|format|encode|send)_)(?!\w*tokeni[sz])(?!\w*tokens?_(?:count|len|usage|used|limit|budget))(?!\w*(?:count|num|max|n)_?tokens)\w*?(?:compare_digest|auth(?!or(?!i[sz]))|token|api_?key|credential|bearer|jwt|signature|signed|hmac|verify|permission|password|peer|login|admin|protect|guard|(?<![a-z])(?:scopes?|roles?)(?![a-z]))\w*))(?![\w.])
+  - pattern-not-regex: (?sm)\A(?=.*?^[^#\n]*?(?:add_middleware|Middleware)\s*\(\s*[\w.]*(?i:auth|jwt|bearer|api_?key|token)).*
+  - pattern-either:
+    - patterns:
+      - pattern-either:
+        - pattern-inside: '$S = fastmcp.FastMCP(..., auth=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = fastmcp.FastMCP(..., token_verifier=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = fastmcp.server.FastMCP(..., auth=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = fastmcp.server.FastMCP(..., token_verifier=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = fastmcp.server.server.FastMCP(..., auth=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = fastmcp.server.server.FastMCP(..., token_verifier=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = mcp.server.fastmcp.FastMCP(..., auth=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = mcp.server.fastmcp.FastMCP(..., token_verifier=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = mcp.server.fastmcp.server.FastMCP(..., auth=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = mcp.server.fastmcp.server.FastMCP(..., token_verifier=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = mcp.server.FastMCP(..., auth=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = mcp.server.FastMCP(..., token_verifier=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = mcp.server.mcpserver.MCPServer(..., auth=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = mcp.server.mcpserver.MCPServer(..., token_verifier=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = mcp.server.mcpserver.server.MCPServer(..., auth=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = mcp.server.mcpserver.server.MCPServer(..., token_verifier=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = mcp.server.MCPServer(..., auth=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S = mcp.server.MCPServer(..., token_verifier=$A, ...)
+
+            ...
+
+            '
+        - pattern-inside: '$S.auth = $A
+
+            ...
+
+            '
+        - patterns:
+          - pattern-either:
+            - pattern-inside: "class $CLASS(...):\n    ...\n    def $INIT(...):\n        ...\n       \
+                \ self.$ATTR = $CTOR(..., auth=$A, ...)\n        ...\n    ...\n"
+            - pattern-inside: "class $CLASS(...):\n    ...\n    def $INIT(...):\n        ...\n       \
+                \ self.$ATTR = $CTOR(..., token_verifier=$A, ...)\n        ...\n    ...\n"
+          - pattern-inside: "@self.$ATTR.custom_route(...)\ndef $ROUTE(...):\n    ...\n"
+          - metavariable-pattern:
+              metavariable: $CTOR
+              pattern-either:
+              - pattern: fastmcp.FastMCP
+              - pattern: fastmcp.server.FastMCP
+              - pattern: fastmcp.server.server.FastMCP
+              - pattern: mcp.server.fastmcp.FastMCP
+              - pattern: mcp.server.fastmcp.server.FastMCP
+              - pattern: mcp.server.FastMCP
+              - pattern: mcp.server.mcpserver.MCPServer
+              - pattern: mcp.server.mcpserver.server.MCPServer
+              - pattern: mcp.server.MCPServer
+      - metavariable-regex:
+          metavariable: $A
+          regex: ^(?!None$)
+    - patterns:
+      - pattern-inside: "@$S.custom_route(...)\ndef $FN(...):\n    $...BODY\n"
+      - metavariable-regex:
+          metavariable: $...BODY
+          regex: (?s).*?(?:\.hostname\b|["'][Hh][Oo][Ss][Tt]["'])
+      - metavariable-pattern:
+          metavariable: $...BODY
+          pattern-either:
+          - patterns:
+            - pattern-either:
+              - pattern: <... $R.url.hostname ...> in $L
+              - pattern: <... $R.url.hostname ...> not in $L
+              - pattern: <... $R.url.hostname ...> == $L
+              - pattern: <... $R.url.hostname ...> != $L
+              - pattern: <... $R.headers.get("=~/(?i)^host$/", ...) ...> in $L
+              - pattern: <... $R.headers.get("=~/(?i)^host$/", ...) ...> not in $L
+              - pattern: <... $R.headers.get("=~/(?i)^host$/", ...) ...> == $L
+              - pattern: <... $R.headers.get("=~/(?i)^host$/", ...) ...> != $L
+              - pattern: <... $R.headers["=~/(?i)^host$/"] ...> in $L
+              - pattern: <... $R.headers["=~/(?i)^host$/"] ...> not in $L
+              - pattern: <... $R.headers["=~/(?i)^host$/"] ...> == $L
+              - pattern: <... $R.headers["=~/(?i)^host$/"] ...> != $L
+              - patterns:
+                - pattern-either:
+                  - pattern-inside: '$HV = <... $R.url.hostname ...>
+
+                      ...
+
+                      '
+                  - pattern-inside: '$HV = <... $R.headers.get("=~/(?i)^host$/", ...) ...>
+
+                      ...
+
+                      '
+                  - pattern-inside: '$HV = <... $R.headers["=~/(?i)^host$/"] ...>
+
+                      ...
+
+                      '
+                - pattern-either:
+                  - pattern: $HV in $L
+                  - pattern: $HV not in $L
+                  - pattern: $HV == $L
+                  - pattern: $HV != $L
+            - metavariable-regex:
+                metavariable: $L
+                regex: (?i).*(?:localhost|127\.0\.0\.1|::1|loopback|local)
+          - patterns:
+            - pattern-either:
+              - patterns:
+                - pattern: $E.startswith($PFX, ...)
+                - metavariable-pattern:
+                    metavariable: $E
+                    pattern-either:
+                    - pattern: $R.url.hostname
+                    - pattern: $R.headers.get("=~/(?i)^host$/", ...)
+                    - pattern: $R.headers["=~/(?i)^host$/"]
+              - patterns:
+                - pattern-either:
+                  - pattern-inside: '$HV = <... $R.url.hostname ...>
+
+                      ...
+
+                      '
+                  - pattern-inside: '$HV = <... $R.headers.get("=~/(?i)^host$/", ...) ...>
+
+                      ...
+
+                      '
+                  - pattern-inside: '$HV = <... $R.headers["=~/(?i)^host$/"] ...>
+
+                      ...
+
+                      '
+                - pattern: $HV.startswith($PFX, ...)
+            - metavariable-regex:
+                metavariable: $PFX
+                regex: (?i).*(?:localhost|127\.|::1|loopback|local)
+          - patterns:
+            - pattern-either:
+              - pattern: $HELPER(..., <... $R.url.hostname ...>, ...)
+              - pattern: $HELPER(..., <... $R.headers.get("=~/(?i)^host$/", ...) ...>, ...)
+              - pattern: $HELPER(..., <... $R.headers["=~/(?i)^host$/"] ...>, ...)
+            - metavariable-regex:
+                metavariable: $HELPER
+                regex: (?i).*(?:local|loopback)
+    - patterns:
+      - pattern-either:
+        - pattern-inside: '$L = {..., "=~/(?i)^(?:localhost|127\.0\.0\.1|::1)$/", ...}
+
+            ...
+
+            '
+        - pattern-inside: '$L = [..., "=~/(?i)^(?:localhost|127\.0\.0\.1|::1)$/", ...]
+
+            ...
+
+            '
+        - pattern-inside: '$L = (..., "=~/(?i)^(?:localhost|127\.0\.0\.1|::1)$/", ...)
+
+            ...
+
+            '
+        - pattern-inside: '$L = frozenset({..., "=~/(?i)^(?:localhost|127\.0\.0\.1|::1)$/", ...})
+
+            ...
+
+            '
+        - pattern-inside: '$L = frozenset([..., "=~/(?i)^(?:localhost|127\.0\.0\.1|::1)$/", ...])
+
+            ...
+
+            '
+        - pattern-inside: '$L = frozenset((..., "=~/(?i)^(?:localhost|127\.0\.0\.1|::1)$/", ...))
+
+            ...
+
+            '
+      - pattern-inside: "@$S.custom_route(...)\ndef $FN(...):\n    $...BODY\n"
+      - metavariable-regex:
+          metavariable: $...BODY
+          regex: (?s).*?(?:\.hostname\b|["'][Hh][Oo][Ss][Tt]["'])
+      - metavariable-pattern:
+          metavariable: $...BODY
+          pattern-either:
+          - pattern: <... $R.url.hostname ...> in $L
+          - pattern: <... $R.url.hostname ...> not in $L
+          - pattern: <... $R.headers.get("=~/(?i)^host$/", ...) ...> in $L
+          - pattern: <... $R.headers.get("=~/(?i)^host$/", ...) ...> not in $L
+          - pattern: <... $R.headers["=~/(?i)^host$/"] ...> in $L
+          - pattern: <... $R.headers["=~/(?i)^host$/"] ...> not in $L
+          - patterns:
+            - pattern-either:
+              - pattern-inside: '$HV = <... $R.url.hostname ...>
+
+                  ...
+
+                  '
+              - pattern-inside: '$HV = <... $R.headers.get("=~/(?i)^host$/", ...) ...>
+
+                  ...
+
+                  '
+              - pattern-inside: '$HV = <... $R.headers["=~/(?i)^host$/"] ...>
+
+                  ...
+
+                  '
+            - pattern-either:
+              - pattern: $HV in $L
+              - pattern: $HV not in $L
+              - pattern: $HV.startswith(<... $L ...>, ...)
+          - patterns:
+            - pattern: $E.startswith(<... $L ...>, ...)
+            - metavariable-pattern:
+                metavariable: $E
+                pattern-either:
+                - pattern: $R.url.hostname
+                - pattern: $R.headers.get("=~/(?i)^host$/", ...)
+                - pattern: $R.headers["=~/(?i)^host$/"]
+  - focus-metavariable: $PATH
+  metadata:
+    category: security
+    subcategory:
+    - vuln
+    pack-category: mcp-server
+    owasp-llm:
+    - LLM03:2026 - Excessive Agency
+    - LLM06:2025 - Excessive Agency
+    owasp-agentic:
+    - ASI03 - Identity and Privilege Abuse
+    owasp-mcp:
+    - MCP07:2025 - Insufficient Authentication & Authorization
+    owasp-aisvs:
+    - v1.01-C10.2.1 - Authentication & Authorization
+    mitre-atlas:
+    - AML.T0132 - Misconfigured or Publicly Exposed AI Services
+    cwe:
+    - 'CWE-306: Missing Authentication for Critical Function'
+    - 'CWE-290: Authentication Bypass by Spoofing'
+    confidence: MEDIUM
+    likelihood: MEDIUM
+    impact: HIGH
+    technology:
+    - mcp
+    - fastmcp
+    - starlette
+    references:
+    - https://github.com/PrefectHQ/fastmcp/blob/v4.2.7/fastmcp_slim/fastmcp/server/mixins/transport.py
+    - https://github.com/PrefectHQ/fastmcp/blob/v4.2.7/fastmcp_slim/fastmcp/server/http.py
+    - https://gofastmcp.com/deployment/http
+    - https://github.com/modelcontextprotocol/python-sdk/blob/v2.3.0/src/mcp/server/mcpserver/server.py
+    - https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/src/mcp/server/fastmcp/server.py
+    - https://github.com/datalayer/jupyter-mcp-server/security/advisories/GHSA-24pw-rf5p-mgp7
+    - https://github.com/datalayer/jupyter-mcp-server/security/advisories/GHSA-9x8x-crjq-g64h
+    - https://github.com/datalayer/jupyter-mcp-server/security/advisories/GHSA-f8rf-rcrx-h6r9
+    - https://github.com/OWASP/www-project-mcp-top-10/blob/165fe0f78ef104459237b4a8e0f6e78db9b02391/2025/MCP07-2025%E2%80%93Insufficient-Authentication%26Authorization.md
+    - https://cwe.mitre.org/data/definitions/290.html
+    owasp:
+    - LLM03:2026 - Excessive Agency
+    - LLM06:2025 - Excessive Agency
+    - ASI03 - Identity and Privilege Abuse
+    - MCP07:2025 - Insufficient Authentication & Authorization
+    - v1.01-C10.2.1 - Authentication & Authorization
 - id: mcp-filesystem-root-too-broad
   languages:
   - json

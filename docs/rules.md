@@ -105,6 +105,7 @@ Every rule in the pack, grouped by what it scans.
 | Rule | Languages | Severity | OWASP LLM | OWASP Agentic | OWASP MCP (beta) |
 | --- | --- | --- | --- | --- | --- |
 | [`mcp-container-host-root-mount-compose`](../rules/agent-config/permissions/mcp-container-host-root-mount-compose.yaml) | yaml | WARNING | LLM03:2026 | ASI02 | MCP02:2025 |
+| [`mcp-custom-route-without-auth`](../rules/python/authentication/mcp-custom-route-without-auth.yaml) | python | WARNING | LLM03:2026 | ASI03 | MCP07:2025 |
 | [`mcp-http-transport-without-host-validation`](../rules/python/authentication/mcp-http-transport-without-host-validation.yaml) | python | WARNING | LLM03:2026 | ASI03 | MCP07:2025 |
 | [`mcp-http-transport-without-host-validation-ts`](../rules/typescript/authentication/mcp-http-transport-without-host-validation-ts.yaml) | typescript, javascript | WARNING | LLM03:2026 | ASI03 | MCP07:2025 |
 | [`mcp-sampling-includes-all-context`](../rules/python/data-exposure/mcp-sampling-includes-all-context.yaml) | python | WARNING | LLM02:2026 | — | MCP10:2025 |

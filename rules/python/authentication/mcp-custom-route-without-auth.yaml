@@ -1,0 +1,449 @@
+rules:
+  - id: mcp-custom-route-without-auth
+    # Sources: PrefectHQ fastmcp 4.2.7 (FastMCP.custom_route(path, methods, name=None,
+    # include_in_schema=True) appends a Starlette Route to _additional_http_routes; http.py adds
+    # those routes after the MCP endpoint, and only the MCP endpoint is wrapped in
+    # RequireAuthMiddleware; the docs at gofastmcp.com/deployment/http, read 2026-12-05: "Custom
+    # routes are never protected by the server's authentication middleware, even when an
+    # AuthProvider is configured"), MCP Python SDK v2.3.0 (MCPServer.custom_route) and v1.30.0
+    # (FastMCP.custom_route), both documented as "Routes using this decorator will not require
+    # authorization". The SDK 2.x module mcp.server.fastmcp only raises ModuleNotFoundError.
+    # The provider's auth middleware still fills in request.user and get_access_token() on
+    # custom routes, so a handler that reads them is checking a credential.
+    # Two shapes: a state-changing route (POST, PUT, PATCH, DELETE) on a server that has auth=
+    # (or token_verifier=, or a later server.auth = ...) in this file, including a server kept
+    # on self in one method with its routes registered in another, whose handler reads no
+    # credential; and a state-changing route whose guard compares the Host header
+    # (request.url.hostname, which Starlette builds from it, or headers["host"]) with a local
+    # name, or with a set of local names assigned in this file (==, !=, in, not in, startswith,
+    # or a helper named local/loopback), and never looks at the peer address, directly or
+    # through client = request.client (jupyter-mcp-server GHSA-24pw-rf5p-mgp7, GHSA-9x8x-crjq-g64h,
+    # GHSA-f8rf-rcrx-h6r9). A route on a server with no auth at all is no less protected than
+    # the MCP endpoint itself; mcp-server-exposed-without-auth and
+    # mcp-http-transport-without-host-validation report that server where it is started.
+    # Credential checks are matched as code (calls, header and query reads, request.user), so
+    # comments and docstrings never count as one. Making a key or token, LLM token counting,
+    # "author", and headers like Idempotency-Key are not credential checks.
+    # Not seen: auth set up in another module (the server imported here), and auth middleware
+    # whose class name doesn't say auth, JWT, bearer, API key, or token.
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This custom HTTP route changes state but checks no credential of its own, or only checks
+      that the Host header says localhost. Routes added with `custom_route` sit outside the MCP
+      server's authentication: fastmcp and the MCP SDK protect only the MCP endpoint, so anyone
+      who can reach the port, or a web page using DNS rebinding, can call this route even when
+      `/mcp` needs a token. The Host header (and `request.url.hostname`, which Starlette builds
+      from it) is set by the client, so `Host: localhost` passes from anywhere. Check a
+      credential in the handler (the Authorization or an API-key header compared with
+      `hmac.compare_digest`, or `get_access_token()` / `request.user` from the server's auth
+      provider), or, for a local-only route, check the peer address `request.client.host`
+      against 127.0.0.1 and ::1. To serve authenticated HTTP routes next to the server, mount it
+      in a FastAPI or Starlette app with auth on those routes.
+    patterns:
+      # Cheap gate: the file registers a custom route.
+      - pattern-regex: (?s)\A(?=.*?\.custom_route\s*\().*
+      # A route with a state-changing method, given as a list or as a list constant assigned
+      # earlier. Routes that are part of an auth flow are public by design.
+      - pattern-either:
+          - pattern-either:
+              - pattern: |
+                  @$S.custom_route($PATH, [..., "=~/(?i)^(post|put|patch|delete)$/", ...], ...)
+                  def $FN(...):
+                      ...
+              - pattern: |
+                  @$S.custom_route($PATH, ..., methods=[..., "=~/(?i)^(post|put|patch|delete)$/", ...], ...)
+                  def $FN(...):
+                      ...
+              - pattern: |
+                  @$S.custom_route(..., path=$PATH, methods=[..., "=~/(?i)^(post|put|patch|delete)$/", ...], ...)
+                  def $FN(...):
+                      ...
+              - pattern: |
+                  @$S.custom_route($PATH, (..., "=~/(?i)^(post|put|patch|delete)$/", ...), ...)
+                  def $FN(...):
+                      ...
+              - pattern: |
+                  @$S.custom_route($PATH, ..., methods=(..., "=~/(?i)^(post|put|patch|delete)$/", ...), ...)
+                  def $FN(...):
+                      ...
+              - pattern: |
+                  @$S.custom_route(..., path=$PATH, methods=(..., "=~/(?i)^(post|put|patch|delete)$/", ...), ...)
+                  def $FN(...):
+                      ...
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $M = [..., "=~/(?i)^(post|put|patch|delete)$/", ...]
+                      ...
+                  - pattern-inside: |
+                      $M = (..., "=~/(?i)^(post|put|patch|delete)$/", ...)
+                      ...
+              - pattern-either:
+                  - pattern: |
+                      @$S.custom_route($PATH, $M, ...)
+                      def $FN(...):
+                          ...
+                  - pattern: |
+                      @$S.custom_route($PATH, ..., methods=$M, ...)
+                      def $FN(...):
+                          ...
+                  - pattern: |
+                      @$S.custom_route(..., path=$PATH, methods=$M, ...)
+                      def $FN(...):
+                          ...
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: ^(?!.*(?i:oauth|callback|authorize|/token\b|/register\b|/auth\b|login|logout|sign_?in|sign_?up|\.well-known)).*
+      # The handler checks a credential or the peer address. Matched as code, so a comment or
+      # docstring that mentions a token or auth doesn't count. The negations use metavariable
+      # names of their own: sharing $...BODY with the Host-gate branch below kept the finding.
+      - pattern-not:
+          patterns:
+            - pattern: |
+                @$CS.custom_route(...)
+                def $CFN(...):
+                    $...CHECKED
+            - metavariable-pattern:
+                metavariable: $...CHECKED
+                pattern-either:
+                  # A call named for a check: verify_token(), check_bearer(), compare_digest(),
+                  # get_access_token(), authorize_request(), _is_local_peer(), jwt.decode().
+                  # Only the last name part counts. Not checks: calls that make, store, or
+                  # revoke a credential (create_api_key, issue_token, secrets.token_hex), LLM
+                  # token counting (count_tokens, num_tokens_from_string, tokenize), and
+                  # author/authority.
+                  - patterns:
+                      - pattern: $CHECK(...)
+                      - metavariable-regex:
+                          metavariable: $CHECK
+                          regex: (?i)^(?:(?:.*\.)?jwt\.decode|(?:.*\.)?(?!_*(?:create|issue|generate|gen|make|mint|new|add|count|num|estimate|calc|calculate|truncate|trim|rotate|revoke|refresh|store|save|set|update|reset|change|delete|remove|list|hash|log|print|format|encode|send)_)(?!token_(?:hex|bytes|urlsafe)$)(?!\w*tokeni[sz])(?!\w*tokens?_(?:count|len|usage|used|limit|budget))(?!\w*(?:count|num|max|n)_?tokens)\w*?(?:compare_digest|auth(?!or(?!i[sz]))|token|api_?key|credential|bearer|jwt|signature|verify|permission|password|peer)\w*)$
+                  # A credential header or query parameter, read from request.headers or from a
+                  # copy of it. A key header counts only when its name says whose key it is, so
+                  # Idempotency-Key and Cache-Key don't, and neither does an LLM token limit.
+                  - patterns:
+                      - pattern-either:
+                          - pattern: $H.get("=~/(?i)^(?:authorization|proxy-authorization|cookie|key|sig|(?![\w-]*(?:(?:max|count|num)[-_]?tokens?|tokens?[-_](?:count|limit|budget|used|usage)))[\w-]*(?:(?:api|access|admin|auth|secret|private|client|service|master|app|signing)[-_]?key|token|secret|signature|auth(?!or(?!i[sz])))[\w-]*)$/", ...)
+                          - pattern: $H["=~/(?i)^(?:authorization|proxy-authorization|cookie|key|sig|(?![\w-]*(?:(?:max|count|num)[-_]?tokens?|tokens?[-_](?:count|limit|budget|used|usage)))[\w-]*(?:(?:api|access|admin|auth|secret|private|client|service|master|app|signing)[-_]?key|token|secret|signature|auth(?!or(?!i[sz])))[\w-]*)$/"]
+                      - metavariable-regex:
+                          metavariable: $H
+                          regex: (?i)^(?:.*\.)?\w*(?:headers|query_params|params)$
+                  - pattern: $RQ.cookies
+                  - pattern: $RQ.user.is_authenticated
+                  - pattern: $RQ.scope["=~/^(?:user|auth|client)$/"]
+                  # The peer address, directly or through a local variable (client = request.client;
+                  # client.host), getattr, indexing, or unpacking.
+                  - pattern: $RQ.client.host
+                  - pattern: getattr($RQ.client, "host", ...)
+                  - pattern: $RQ.client[0]
+                  - pattern: $PH, $PP = $RQ.client
+                  - patterns:
+                      - pattern-inside: |
+                          $PC = $RQ.client
+                          ...
+                      - pattern: $PC.host
+                  - patterns:
+                      - pattern-either:
+                          - pattern: $RQ.user
+                          - pattern: $RQ.auth
+                      - metavariable-regex:
+                          metavariable: $RQ
+                          regex: (?i)^(?:\w*request|req)$
+      # A guard decorator under the registration: @require_admin, @requires("authenticated"),
+      # @require_bearer, @jwt_required, @verify_signature, @require_scope(...), @require_role(...).
+      # The same words as the check-call test above (and the same make, store, and LLM token
+      # counting exclusions), plus login, admin, protect, guard, scope, and role. Matched on the
+      # text from the custom_route decorator down to the def, because OpenGrep matches decorators
+      # in any order: a decorator above the registration wraps the function after custom_route
+      # has stored the bare handler, so it protects nothing and must not count. \K starts the
+      # match at the @: the finding's range starts there too, and a match that began at the
+      # line's indentation would not sit inside the range of a route in a function or class.
+      - pattern-not-regex: (?m)^[ \t]*\K@[ \t]*[\w.]*custom_route\s*\((?:(?![ \t]*(?:async[ \t]+)?def\b)[^\n]*\n)*?[ \t]*@[ \t]*(?i:(?:[\w.]*\.)?(?:requires|(?!_*(?:create|issue|generate|gen|make|mint|new|add|count|num|estimate|calc|calculate|truncate|trim|rotate|revoke|refresh|store|save|set|update|reset|change|delete|remove|list|hash|log|print|format|encode|send)_)(?!\w*tokeni[sz])(?!\w*tokens?_(?:count|len|usage|used|limit|budget))(?!\w*(?:count|num|max|n)_?tokens)\w*?(?:compare_digest|auth(?!or(?!i[sz]))|token|api_?key|credential|bearer|jwt|signature|signed|hmac|verify|permission|password|peer|login|admin|protect|guard|(?<![a-z])(?:scopes?|roles?)(?![a-z]))\w*))(?![\w.])
+      # Auth middleware on the whole HTTP app covers custom routes too (whole file, comment lines
+      # skipped). SessionMiddleware only signs a cookie, so "session" alone isn't auth.
+      - pattern-not-regex: (?sm)\A(?=.*?^[^#\n]*?(?:add_middleware|Middleware)\s*\(\s*[\w.]*(?i:auth|jwt|bearer|api_?key|token)).*
+      - pattern-either:
+          # The server has auth, so the MCP endpoint needs a token and this route doesn't. The
+          # classes are spelled out: a $S = $CLS(...) region with a metavariable-pattern on $CLS
+          # was about twice as slow on a file with many servers and routes.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $S = fastmcp.FastMCP(..., auth=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = fastmcp.FastMCP(..., token_verifier=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = fastmcp.server.FastMCP(..., auth=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = fastmcp.server.FastMCP(..., token_verifier=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = fastmcp.server.server.FastMCP(..., auth=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = fastmcp.server.server.FastMCP(..., token_verifier=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = mcp.server.fastmcp.FastMCP(..., auth=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = mcp.server.fastmcp.FastMCP(..., token_verifier=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = mcp.server.fastmcp.server.FastMCP(..., auth=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = mcp.server.fastmcp.server.FastMCP(..., token_verifier=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = mcp.server.FastMCP(..., auth=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = mcp.server.FastMCP(..., token_verifier=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = mcp.server.mcpserver.MCPServer(..., auth=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = mcp.server.mcpserver.MCPServer(..., token_verifier=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = mcp.server.mcpserver.server.MCPServer(..., auth=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = mcp.server.mcpserver.server.MCPServer(..., token_verifier=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = mcp.server.MCPServer(..., auth=$A, ...)
+                      ...
+                  - pattern-inside: |
+                      $S = mcp.server.MCPServer(..., token_verifier=$A, ...)
+                      ...
+                  # fastmcp: auth assigned after construction.
+                  - pattern-inside: |
+                      $S.auth = $A
+                      ...
+                  # The server is an attribute set in one method and its routes registered in
+                  # another: self.mcp = FastMCP(..., auth=...) in __init__. Written with a literal
+                  # self.$ATTR: $S can't unify across methods, since each method's self is its
+                  # own variable.
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              class $CLASS(...):
+                                  ...
+                                  def $INIT(...):
+                                      ...
+                                      self.$ATTR = $CTOR(..., auth=$A, ...)
+                                      ...
+                                  ...
+                          - pattern-inside: |
+                              class $CLASS(...):
+                                  ...
+                                  def $INIT(...):
+                                      ...
+                                      self.$ATTR = $CTOR(..., token_verifier=$A, ...)
+                                      ...
+                                  ...
+                      - pattern-inside: |
+                          @self.$ATTR.custom_route(...)
+                          def $ROUTE(...):
+                              ...
+                      - metavariable-pattern:
+                          metavariable: $CTOR
+                          pattern-either:
+                            - pattern: fastmcp.FastMCP
+                            - pattern: fastmcp.server.FastMCP
+                            - pattern: fastmcp.server.server.FastMCP
+                            - pattern: mcp.server.fastmcp.FastMCP
+                            - pattern: mcp.server.fastmcp.server.FastMCP
+                            - pattern: mcp.server.FastMCP
+                            - pattern: mcp.server.mcpserver.MCPServer
+                            - pattern: mcp.server.mcpserver.server.MCPServer
+                            - pattern: mcp.server.MCPServer
+              - metavariable-regex:
+                  metavariable: $A
+                  regex: ^(?!None$)
+          # A "local only" guard on the client-controlled Host header.
+          - patterns:
+            - pattern-inside: |
+                @$S.custom_route(...)
+                def $FN(...):
+                    $...BODY
+            # Cheap text gate before the metavariable-pattern: the body reads a host at all.
+            - metavariable-regex:
+                metavariable: $...BODY
+                regex: (?s).*?(?:\.hostname\b|["'][Hh][Oo][Ss][Tt]["'])
+            - metavariable-pattern:
+                metavariable: $...BODY
+                pattern-either:
+                  # Compared with a local name or a list of them, directly or read into a
+                  # variable first.
+                  - patterns:
+                      - pattern-either:
+                          - pattern: <... $R.url.hostname ...> in $L
+                          - pattern: <... $R.url.hostname ...> not in $L
+                          - pattern: <... $R.url.hostname ...> == $L
+                          - pattern: <... $R.url.hostname ...> != $L
+                          - pattern: <... $R.headers.get("=~/(?i)^host$/", ...) ...> in $L
+                          - pattern: <... $R.headers.get("=~/(?i)^host$/", ...) ...> not in $L
+                          - pattern: <... $R.headers.get("=~/(?i)^host$/", ...) ...> == $L
+                          - pattern: <... $R.headers.get("=~/(?i)^host$/", ...) ...> != $L
+                          - pattern: <... $R.headers["=~/(?i)^host$/"] ...> in $L
+                          - pattern: <... $R.headers["=~/(?i)^host$/"] ...> not in $L
+                          - pattern: <... $R.headers["=~/(?i)^host$/"] ...> == $L
+                          - pattern: <... $R.headers["=~/(?i)^host$/"] ...> != $L
+                          - patterns:
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      $HV = <... $R.url.hostname ...>
+                                      ...
+                                  - pattern-inside: |
+                                      $HV = <... $R.headers.get("=~/(?i)^host$/", ...) ...>
+                                      ...
+                                  - pattern-inside: |
+                                      $HV = <... $R.headers["=~/(?i)^host$/"] ...>
+                                      ...
+                              - pattern-either:
+                                  - pattern: $HV in $L
+                                  - pattern: $HV not in $L
+                                  - pattern: $HV == $L
+                                  - pattern: $HV != $L
+                      - metavariable-regex:
+                          metavariable: $L
+                          regex: (?i).*(?:localhost|127\.0\.0\.1|::1|loopback|local)
+                  # A prefix test against a local name: host.startswith(("localhost", "127.")).
+                  # Weaker still, since localhost.attacker.example passes.
+                  - patterns:
+                      - pattern-either:
+                          - patterns:
+                              - pattern: $E.startswith($PFX, ...)
+                              - metavariable-pattern:
+                                  metavariable: $E
+                                  pattern-either:
+                                    - pattern: $R.url.hostname
+                                    - pattern: $R.headers.get("=~/(?i)^host$/", ...)
+                                    - pattern: $R.headers["=~/(?i)^host$/"]
+                          - patterns:
+                              - pattern-either:
+                                  - pattern-inside: |
+                                      $HV = <... $R.url.hostname ...>
+                                      ...
+                                  - pattern-inside: |
+                                      $HV = <... $R.headers.get("=~/(?i)^host$/", ...) ...>
+                                      ...
+                                  - pattern-inside: |
+                                      $HV = <... $R.headers["=~/(?i)^host$/"] ...>
+                                      ...
+                              - pattern: $HV.startswith($PFX, ...)
+                      - metavariable-regex:
+                          metavariable: $PFX
+                          regex: (?i).*(?:localhost|127\.|::1|loopback|local)
+                  # Handed to a helper named for the check: _is_local_hostname(request.url.hostname).
+                  - patterns:
+                      - pattern-either:
+                          - pattern: $HELPER(..., <... $R.url.hostname ...>, ...)
+                          - pattern: $HELPER(..., <... $R.headers.get("=~/(?i)^host$/", ...) ...>, ...)
+                          - pattern: $HELPER(..., <... $R.headers["=~/(?i)^host$/"] ...>, ...)
+                      - metavariable-regex:
+                          metavariable: $HELPER
+                          regex: (?i).*(?:local|loopback)
+          # The same guard against a set of local names assigned earlier in the file under any
+          # name: ALLOWED_HOSTS = {"localhost", "127.0.0.1", "::1"}.
+          - patterns:
+            - pattern-either:
+                - pattern-inside: |
+                    $L = {..., "=~/(?i)^(?:localhost|127\.0\.0\.1|::1)$/", ...}
+                    ...
+                - pattern-inside: |
+                    $L = [..., "=~/(?i)^(?:localhost|127\.0\.0\.1|::1)$/", ...]
+                    ...
+                - pattern-inside: |
+                    $L = (..., "=~/(?i)^(?:localhost|127\.0\.0\.1|::1)$/", ...)
+                    ...
+                - pattern-inside: |
+                    $L = frozenset({..., "=~/(?i)^(?:localhost|127\.0\.0\.1|::1)$/", ...})
+                    ...
+                - pattern-inside: |
+                    $L = frozenset([..., "=~/(?i)^(?:localhost|127\.0\.0\.1|::1)$/", ...])
+                    ...
+                - pattern-inside: |
+                    $L = frozenset((..., "=~/(?i)^(?:localhost|127\.0\.0\.1|::1)$/", ...))
+                    ...
+            - pattern-inside: |
+                @$S.custom_route(...)
+                def $FN(...):
+                    $...BODY
+            # Cheap text gate before the metavariable-pattern: the body reads a host at all.
+            - metavariable-regex:
+                metavariable: $...BODY
+                regex: (?s).*?(?:\.hostname\b|["'][Hh][Oo][Ss][Tt]["'])
+            - metavariable-pattern:
+                metavariable: $...BODY
+                pattern-either:
+                  - pattern: <... $R.url.hostname ...> in $L
+                  - pattern: <... $R.url.hostname ...> not in $L
+                  - pattern: <... $R.headers.get("=~/(?i)^host$/", ...) ...> in $L
+                  - pattern: <... $R.headers.get("=~/(?i)^host$/", ...) ...> not in $L
+                  - pattern: <... $R.headers["=~/(?i)^host$/"] ...> in $L
+                  - pattern: <... $R.headers["=~/(?i)^host$/"] ...> not in $L
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              $HV = <... $R.url.hostname ...>
+                              ...
+                          - pattern-inside: |
+                              $HV = <... $R.headers.get("=~/(?i)^host$/", ...) ...>
+                              ...
+                          - pattern-inside: |
+                              $HV = <... $R.headers["=~/(?i)^host$/"] ...>
+                              ...
+                      - pattern-either:
+                          - pattern: $HV in $L
+                          - pattern: $HV not in $L
+                          - pattern: $HV.startswith(<... $L ...>, ...)
+                  - patterns:
+                      - pattern: $E.startswith(<... $L ...>, ...)
+                      - metavariable-pattern:
+                          metavariable: $E
+                          pattern-either:
+                            - pattern: $R.url.hostname
+                            - pattern: $R.headers.get("=~/(?i)^host$/", ...)
+                            - pattern: $R.headers["=~/(?i)^host$/"]
+      - focus-metavariable: $PATH
+    metadata:
+      category: security
+      subcategory: [vuln]
+      pack-category: mcp-server
+      owasp-llm:
+        - "LLM03:2026 - Excessive Agency"
+        - "LLM06:2025 - Excessive Agency"
+      owasp-agentic:
+        - "ASI03 - Identity and Privilege Abuse"
+      owasp-mcp:
+        - "MCP07:2025 - Insufficient Authentication & Authorization"
+      owasp-aisvs:
+        - "v1.01-C10.2.1 - Authentication & Authorization"
+      mitre-atlas:
+        - "AML.T0132 - Misconfigured or Publicly Exposed AI Services"
+      cwe:
+        - "CWE-306: Missing Authentication for Critical Function"
+        - "CWE-290: Authentication Bypass by Spoofing"
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      technology: [mcp, fastmcp, starlette]
+      references:
+        - https://github.com/PrefectHQ/fastmcp/blob/v4.2.7/fastmcp_slim/fastmcp/server/mixins/transport.py
+        - https://github.com/PrefectHQ/fastmcp/blob/v4.2.7/fastmcp_slim/fastmcp/server/http.py
+        - https://gofastmcp.com/deployment/http
+        - https://github.com/modelcontextprotocol/python-sdk/blob/v2.3.0/src/mcp/server/mcpserver/server.py
+        - https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/src/mcp/server/fastmcp/server.py
+        - https://github.com/datalayer/jupyter-mcp-server/security/advisories/GHSA-24pw-rf5p-mgp7
+        - https://github.com/datalayer/jupyter-mcp-server/security/advisories/GHSA-9x8x-crjq-g64h
+        - https://github.com/datalayer/jupyter-mcp-server/security/advisories/GHSA-f8rf-rcrx-h6r9
+        - https://github.com/OWASP/www-project-mcp-top-10/blob/165fe0f78ef104459237b4a8e0f6e78db9b02391/2025/MCP07-2025%E2%80%93Insufficient-Authentication%26Authorization.md
+        - https://cwe.mitre.org/data/definitions/290.html

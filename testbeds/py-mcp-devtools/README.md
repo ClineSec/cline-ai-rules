@@ -27,7 +27,8 @@ Every payload is inert: commands are harmless (`git log`, `du -sh`, `uptime`), h
 | `devtools/build_server.py` | Low-level `Server` for build targets |
 | `devtools/build_http.py` | The build server over streamable HTTP in the toolchain container (SDK session manager) |
 | `devtools/dashboard.py` | Read-only status `MCPServer` mounted in a Starlette app for the ops dashboard |
-| `devtools/hosted.py` | The shared-cluster deployment behind OAuth (`token_verifier`) |
+| `devtools/hosted.py` | The shared-cluster deployment behind OAuth (`token_verifier`), with health, cache admin, and release-note HTTP routes for the deploy hook, and a signed GitHub push webhook |
+| `devtools/cache.py` | Result caches for the slow search tools |
 | `legacy/ops_server.py` | Same ops tools on `mcp.server.fastmcp.FastMCP` (SDK 1.x) |
 | `legacy/release_notes.py` | Release-note drafting on 1.x `FastMCP`, asking the client's model through `ctx.session.create_message` (sampling) |
 | `legacy/http_server.py` | Read-only status tools on 1.x `FastMCP` over SSE, for the dashboard VM |
