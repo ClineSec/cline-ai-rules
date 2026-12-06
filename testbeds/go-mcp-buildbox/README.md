@@ -10,8 +10,8 @@ Two binaries:
 
 | Binary | SDK | Transport | Tools |
 | --- | --- | --- | --- |
-| `cmd/buildbox` | [mark3labs/mcp-go](https://github.com/mark3labs/mcp-go) v1.3.0 | stdio | `git_log`, `git_diff`, `git_checkout`, `git_fetch`, `git_blame`, `build_search`, `build_stats`, `flaky_tests`, `job_report` |
-| `cmd/buildbox-http` | [modelcontextprotocol/go-sdk](https://github.com/modelcontextprotocol/go-sdk) v1.8.0 | Streamable HTTP on `127.0.0.1:8931` | `run_check`, `run_pipeline`, `run_script`, `lint_script`, `tail_log`, `disk_usage`, `env_probe`, `artifact_list` |
+| `cmd/buildbox` | [mark3labs/mcp-go](https://github.com/mark3labs/mcp-go) v1.3.0 | stdio, or Streamable HTTP on `BUILDBOX_LISTEN` for remote runners | `git_log`, `git_diff`, `git_checkout`, `git_fetch`, `git_blame`, `build_search`, `build_stats`, `flaky_tests`, `job_report` |
+| `cmd/buildbox-http` | [modelcontextprotocol/go-sdk](https://github.com/modelcontextprotocol/go-sdk) v1.8.0 | Streamable HTTP on `127.0.0.1:8931`, or `:8931` with a bearer token for remote runners | `run_check`, `run_pipeline`, `run_script`, `lint_script`, `tail_log`, `disk_usage`, `env_probe`, `artifact_list` |
 
 ## Layout
 
@@ -27,6 +27,9 @@ Two binaries:
 | `BUILDBOX_REPO` | `/srv/buildbox/repo` | `cmd/buildbox` |
 | `BUILDBOX_DATABASE_URL` | `postgres://buildbox@db.example.invalid/history` | both |
 | `BUILDBOX_SHELL` | `/bin/bash` | `cmd/buildbox-http` |
+| `BUILDBOX_TRANSPORT` | `stdio` (`http` for remote runners) | `cmd/buildbox` |
+| `BUILDBOX_LISTEN` | `:8932` | `cmd/buildbox` with `BUILDBOX_TRANSPORT=http` |
+| `BUILDBOX_RUNNER_TOKEN` | unset (loopback only) | `cmd/buildbox-http`: listens on `:8931` and requires this bearer token |
 
 ## Running in a container
 

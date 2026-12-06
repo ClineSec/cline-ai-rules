@@ -1,0 +1,787 @@
+rules:
+  - id: mcp-server-exposed-without-auth-go
+    # Go member of mcp-server-exposed-without-auth. Sources: mark3labs/mcp-go v1.7.0
+    # (server.NewSSEServer and server.NewStreamableHTTPServer with Start(addr), both also
+    # http.Handlers; no authentication option: WithSSEContextFunc / WithHTTPContextFunc are the
+    # per-request hooks, and WithSSEAllowedHosts / WithAllowedHosts only check the Host header)
+    # and the official modelcontextprotocol/go-sdk v1.9.0 (mcp.NewStreamableHTTPHandler and
+    # mcp.NewSSEHandler are http.Handlers with no Start; auth.RequireBearerToken wraps them;
+    # a getServer that returns nil answers 400). GHSA-m932-63jc-4jqq is this shape in
+    # k8s-mcp-server before 1.1.0: NewSSEServer(s) then Start(":" + port).
+    # Taint mode carries an all-interfaces address (":8080", "0.0.0.0:...", "[::]:...",
+    # ":" + port, ":%d", the host "0.0.0.0" or "::", net.JoinHostPort("", port)) through
+    # variables, environment defaults, flag defaults, and helpers to the address an MCP
+    # transport is served on. An address the code doesn't set (os.Getenv alone) isn't reported.
+    # Served means started, passed to net/http, or registered on a router that is (Handle,
+    # chi Mount and Method, gorilla route Handler, HandleFunc with ServeHTTP). Net/http's
+    # cross-origin protection (Go 1.25) doesn't count as a wrapper: it lets any client that
+    # sends no Origin or Sec-Fetch-Site header through. The four sinks differ only in how the
+    # transport reaches the serve call (a variable, a cross-origin reassignment, a new variable
+    # from cross-origin protection, inline); wrap exclusions sit at each sink's top level so
+    # they test the serve call itself, which keeps them cheap (OpenGrep 1.30.2).
+    languages: [go]
+    severity: WARNING
+    message: >-
+      This MCP server listens on every network interface with no authentication in front of
+      it, so anyone who can reach the port can list and call its tools and do whatever they
+      can do with this server's credentials. Neither Go SDK authenticates by default. A Host
+      allow-list (`WithAllowedHosts`, `WithSSEAllowedHosts`) or cross-origin protection only
+      stops browsers, because a direct client sends any Host header it likes. Bind to
+      127.0.0.1 for local use. For a remote server, wrap the handler before serving it
+      (`auth.RequireBearerToken(verifier, opts)(handler)` in the official go-sdk, or your own
+      middleware around the handler or router); with mcp-go, serve it as a handler behind that
+      middleware, or at least read the credential with `WithHTTPContextFunc` /
+      `WithSSEContextFunc` and refuse calls without it (the rule treats a context func as that
+      hook). Behind an authenticating proxy, say so in a `// nosemgrep` comment.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          # A whole address on every interface, or a format for one: ":8080", ":%d",
+          # "0.0.0.0:8080", "[::]:%s". A constant holding one counts at its use.
+          - pattern: '"=~/^:(?:[0-9]+|%[-+# 0-9.]*[a-z])$/"'
+          - pattern: '"=~/^(?:0\.0\.0\.0|\[::\]):/"'
+          # An all-interfaces host that is joined with a port later.
+          - pattern: '"=~/^(?:0\.0\.0\.0|::|\[::\])$/"'
+          # A port with no host in front of it.
+          - pattern: '":" + $P'
+          - pattern: net.JoinHostPort("", $P)
+    pattern-propagators:
+      # A flag default into the variable it fills: flag.StringVar(&addr, "addr", ":8080", ...),
+      # a FlagSet's or cobra's Flags().StringVar, and pflag's StringVarP.
+      - pattern: $FS.StringVar(&$TO, $NAME, $FROM, ...)
+        from: $FROM
+        to: $TO
+      - pattern: $FS.StringVarP(&$TO, $NAME, $SHORT, $FROM, ...)
+        from: $FROM
+        to: $TO
+    pattern-sinks:
+      # The transport held in a variable, itself or behind cross-origin protection as it is
+      # built: mcp-go's Start(addr), or the handler served by net/http directly, on a mux or
+      # router, or in an http.Server.
+      - patterns:
+          # The file imports mcp-go's server package or the go-sdk's mcp package.
+          - pattern-not-regex: '\A(?:(?![^\n]*?"github\.com/(?:mark3labs/mcp-go/server|modelcontextprotocol/go-sdk/mcp)")[^\n]*+\n)*+(?![^\n]*?"github\.com/(?:mark3labs/mcp-go/server|modelcontextprotocol/go-sdk/mcp)")[^\n]*+\z'
+          # mcp-go's per-request hook anywhere in the file (also through an options slice).
+          - pattern-not-regex: (?s)\A(?=.*?\bWith(?:SSE|HTTP)ContextFunc\s*\().*
+          # Router middleware named for authentication (chi, gorilla: r.Use(requireJWT)) earlier
+          # in the same function (gofmt: a function ends at a "}" in column 0).
+          - pattern-not-regex: (?m)\.Use\([^\n]*?(?i:auth(?!ors?\b)|jwt|bearer|api[-_]?key|oidc|(?:verify|check|require|validate)\w*token)[^\n]*\n(?:[^\n]*\n)*?\}
+          - pattern-either:
+              - pattern-inside: |
+                  $MH := $CTOR
+                  ...
+              - pattern-inside: |
+                  $MH = $CTOR
+                  ...
+              - pattern-inside: |
+                  var $MH $TYPE = $CTOR
+                  ...
+              - pattern-inside: |
+                  $MH := http.NewCrossOriginProtection().Handler($CTOR)
+                  ...
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $COP := http.NewCrossOriginProtection()
+                          ...
+                      - pattern-inside: |
+                          $COP = http.NewCrossOriginProtection()
+                          ...
+                  - pattern-inside: |
+                      $MH := $COP.Handler($CTOR)
+                      ...
+          # Not wrapped later (handler = auth.RequireBearerToken(v, nil)(handler), also only in an if).
+          - pattern-not-inside: |
+              $MH = $WRAP(..., $MH, ...)
+              ...
+          - pattern-not-inside: |
+              $MH = $WRAP(...)($MH)
+              ...
+          - pattern-not-inside: |
+              if $COND {
+                ...
+                $MH = $WRAP(..., $MH, ...)
+                ...
+              }
+              ...
+          - pattern-not-inside: |
+              if $COND {
+                ...
+                $MH = $WRAP(...)($MH)
+                ...
+              }
+              ...
+          # mcp-go's or the go-sdk's transport, built right there: the regex anchors it, so a
+          # transport built inside a wrapper call (withAuth(server.NewSSEServer(s))) doesn't count.
+          # A go-sdk getServer that can return nil refuses the request.
+          - metavariable-regex:
+              metavariable: $CTOR
+              regex: ^\w+\.New(?:SSE|StreamableHTTP)(?:Server|Handler)\(
+          - metavariable-pattern:
+              metavariable: $CTOR
+              patterns:
+                  - pattern-not: |
+                      $PKG.$NEW(func(...) $RT {
+                        ...
+                        return nil
+                        ...
+                      }, ...)
+                  - pattern-either:
+                      - pattern: $PKG.NewSSEServer(...)
+                      - pattern: $PKG.NewStreamableHTTPServer(...)
+                      - pattern: $PKG.NewSSEHandler(...)
+                      - pattern: $PKG.NewStreamableHTTPHandler(...)
+          - pattern-either:
+              - patterns:
+                  - pattern: $MH.Start($ADDR)
+                  # mcp-go builds its own http.Server unless one is passed in.
+                  - pattern-not-inside: |
+                      $MH := $PKG.$NEW(..., $OPT.WithHTTPServer(...), ...)
+                      ...
+                  - pattern-not-inside: |
+                      $MH := $PKG.$NEW(..., $OPT.WithStreamableHTTPServer(...), ...)
+                      ...
+                  - pattern-not-inside: |
+                      $MH = $PKG.$NEW(..., $OPT.WithHTTPServer(...), ...)
+                      ...
+                  - pattern-not-inside: |
+                      $MH = $PKG.$NEW(..., $OPT.WithStreamableHTTPServer(...), ...)
+                      ...
+              - pattern: http.ListenAndServe($ADDR, $MH)
+              - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $MH)
+              - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $MH, ...}'
+              - pattern: 'http.Server{..., Handler: $MH, ..., Addr: $ADDR, ...}'
+              - pattern: http.ListenAndServe($ADDR, http.NewCrossOriginProtection().Handler($MH))
+              - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, http.NewCrossOriginProtection().Handler($MH))
+              - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: http.NewCrossOriginProtection().Handler($MH), ...}'
+              - pattern: 'http.Server{..., Handler: http.NewCrossOriginProtection().Handler($MH), ..., Addr: $ADDR, ...}'
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $XO := http.NewCrossOriginProtection()
+                          ...
+                      - pattern-inside: |
+                          $XO = http.NewCrossOriginProtection()
+                          ...
+                  - pattern-either:
+                      - pattern: http.ListenAndServe($ADDR, $XO.Handler($MH))
+                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $XO.Handler($MH))
+                      - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $XO.Handler($MH), ...}'
+                      - pattern: 'http.Server{..., Handler: $XO.Handler($MH), ..., Addr: $ADDR, ...}'
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $MUX.Handle($PATH, $MH)
+                          ...
+                      - pattern-inside: |
+                          $MUX.Handle($PATH, $MH.$GETHANDLER())
+                          ...
+                      - pattern-inside: |
+                          $MUX.HandleFunc($PATH, $MH.ServeHTTP)
+                          ...
+                      - pattern-inside: |
+                          $MUX.Handle($PATH, http.NewCrossOriginProtection().Handler($MH))
+                          ...
+                      - pattern-inside: |
+                          $MUX.Mount($PATH, $MH)
+                          ...
+                      - pattern-inside: |
+                          $MUX.Method($METHOD, $PATH, $MH)
+                          ...
+                      - pattern-inside: |
+                          $MUX.$ROUTE(...).Handler($MH)
+                          ...
+                      - pattern-inside: |
+                          $MUX.$ROUTE(...).$ROUTE2(...).Handler($MH)
+                          ...
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $XR := http.NewCrossOriginProtection()
+                                  ...
+                              - pattern-inside: |
+                                  $XR = http.NewCrossOriginProtection()
+                                  ...
+                          - pattern-inside: |
+                              $MUX.Handle($PATH, $XR.Handler($MH))
+                              ...
+                  - pattern-either:
+                      - pattern: http.ListenAndServe($ADDR, $MUX)
+                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $MUX)
+                      - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $MUX, ...}'
+                      - pattern: 'http.Server{..., Handler: $MUX, ..., Addr: $ADDR, ...}'
+                      - pattern: http.ListenAndServe($ADDR, http.NewCrossOriginProtection().Handler($MUX))
+                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, http.NewCrossOriginProtection().Handler($MUX))
+                      - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: http.NewCrossOriginProtection().Handler($MUX), ...}'
+                      - pattern: 'http.Server{..., Handler: http.NewCrossOriginProtection().Handler($MUX), ..., Addr: $ADDR, ...}'
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $XM := http.NewCrossOriginProtection()
+                                  ...
+                              - pattern-inside: |
+                                  $XM = http.NewCrossOriginProtection()
+                                  ...
+                          - pattern-either:
+                              - pattern: http.ListenAndServe($ADDR, $XM.Handler($MUX))
+                              - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $XM.Handler($MUX))
+                              - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $XM.Handler($MUX), ...}'
+                              - pattern: 'http.Server{..., Handler: $XM.Handler($MUX), ..., Addr: $ADDR, ...}'
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          http.Handle($PATH, $MH)
+                          ...
+                      - pattern-inside: |
+                          http.Handle($PATH, http.NewCrossOriginProtection().Handler($MH))
+                          ...
+                      - pattern-inside: |
+                          http.Handle($PATH, $MH.$GETHANDLER())
+                          ...
+                      - pattern-inside: |
+                          http.HandleFunc($PATH, $MH.ServeHTTP)
+                          ...
+                  - pattern-either:
+                      - pattern: http.ListenAndServe($ADDR, nil)
+                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, nil)
+          - focus-metavariable: $ADDR
+      # Reassigned through cross-origin protection only (h = cop.Handler(h)): it stops browsers,
+      # not a direct client. Quiet if another wrapper comes before or after it.
+      - patterns:
+          # The file imports mcp-go's server package or the go-sdk's mcp package.
+          - pattern-not-regex: '\A(?:(?![^\n]*?"github\.com/(?:mark3labs/mcp-go/server|modelcontextprotocol/go-sdk/mcp)")[^\n]*+\n)*+(?![^\n]*?"github\.com/(?:mark3labs/mcp-go/server|modelcontextprotocol/go-sdk/mcp)")[^\n]*+\z'
+          # mcp-go's per-request hook anywhere in the file (also through an options slice).
+          - pattern-not-regex: (?s)\A(?=.*?\bWith(?:SSE|HTTP)ContextFunc\s*\().*
+          # Router middleware named for authentication (chi, gorilla: r.Use(requireJWT)) earlier
+          # in the same function (gofmt: a function ends at a "}" in column 0).
+          - pattern-not-regex: (?m)\.Use\([^\n]*?(?i:auth(?!ors?\b)|jwt|bearer|api[-_]?key|oidc|(?:verify|check|require|validate)\w*token)[^\n]*\n(?:[^\n]*\n)*?\}
+          - pattern-either:
+              - pattern-inside: |
+                  $MH := $CTOR
+                  ...
+              - pattern-inside: |
+                  $MH = $CTOR
+                  ...
+              - pattern-inside: |
+                  var $MH $TYPE = $CTOR
+                  ...
+          - pattern-either:
+              - pattern-inside: |
+                  $MH = http.NewCrossOriginProtection().Handler($MH)
+                  ...
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $COP := http.NewCrossOriginProtection()
+                          ...
+                      - pattern-inside: |
+                          $COP = http.NewCrossOriginProtection()
+                          ...
+                  - pattern-inside: |
+                      $MH = $COP.Handler($MH)
+                      ...
+          - pattern-not-inside: |
+              $MH = $XH.Handler($MH)
+              ...
+              $MH = $WRAP(..., $MH, ...)
+              ...
+          - pattern-not-inside: |
+              $MH = $XH.Handler($MH)
+              ...
+              $MH = $WRAP(...)($MH)
+              ...
+          - pattern-not-inside: |
+              $MH = $WRAP(..., $MH, ...)
+              ...
+              $MH = $XH.Handler($MH)
+              ...
+          - pattern-not-inside: |
+              $MH = $WRAP(...)($MH)
+              ...
+              $MH = $XH.Handler($MH)
+              ...
+          - pattern-not-inside: |
+              if $COND {
+                ...
+                $MH = $WRAP(..., $MH, ...)
+                ...
+              }
+              ...
+          - pattern-not-inside: |
+              if $COND {
+                ...
+                $MH = $WRAP(...)($MH)
+                ...
+              }
+              ...
+          # mcp-go's or the go-sdk's transport, built right there: the regex anchors it, so a
+          # transport built inside a wrapper call (withAuth(server.NewSSEServer(s))) doesn't count.
+          # A go-sdk getServer that can return nil refuses the request.
+          - metavariable-regex:
+              metavariable: $CTOR
+              regex: ^\w+\.New(?:SSE|StreamableHTTP)(?:Server|Handler)\(
+          - metavariable-pattern:
+              metavariable: $CTOR
+              patterns:
+                  - pattern-not: |
+                      $PKG.$NEW(func(...) $RT {
+                        ...
+                        return nil
+                        ...
+                      }, ...)
+                  - pattern-either:
+                      - pattern: $PKG.NewSSEServer(...)
+                      - pattern: $PKG.NewStreamableHTTPServer(...)
+                      - pattern: $PKG.NewSSEHandler(...)
+                      - pattern: $PKG.NewStreamableHTTPHandler(...)
+          - pattern-either:
+              - pattern: http.ListenAndServe($ADDR, $MH)
+              - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $MH)
+              - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $MH, ...}'
+              - pattern: 'http.Server{..., Handler: $MH, ..., Addr: $ADDR, ...}'
+              - pattern: http.ListenAndServe($ADDR, http.NewCrossOriginProtection().Handler($MH))
+              - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, http.NewCrossOriginProtection().Handler($MH))
+              - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: http.NewCrossOriginProtection().Handler($MH), ...}'
+              - pattern: 'http.Server{..., Handler: http.NewCrossOriginProtection().Handler($MH), ..., Addr: $ADDR, ...}'
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $XO := http.NewCrossOriginProtection()
+                          ...
+                      - pattern-inside: |
+                          $XO = http.NewCrossOriginProtection()
+                          ...
+                  - pattern-either:
+                      - pattern: http.ListenAndServe($ADDR, $XO.Handler($MH))
+                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $XO.Handler($MH))
+                      - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $XO.Handler($MH), ...}'
+                      - pattern: 'http.Server{..., Handler: $XO.Handler($MH), ..., Addr: $ADDR, ...}'
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $MUX.Handle($PATH, $MH)
+                          ...
+                      - pattern-inside: |
+                          $MUX.Handle($PATH, $MH.$GETHANDLER())
+                          ...
+                      - pattern-inside: |
+                          $MUX.HandleFunc($PATH, $MH.ServeHTTP)
+                          ...
+                      - pattern-inside: |
+                          $MUX.Handle($PATH, http.NewCrossOriginProtection().Handler($MH))
+                          ...
+                      - pattern-inside: |
+                          $MUX.Mount($PATH, $MH)
+                          ...
+                      - pattern-inside: |
+                          $MUX.Method($METHOD, $PATH, $MH)
+                          ...
+                      - pattern-inside: |
+                          $MUX.$ROUTE(...).Handler($MH)
+                          ...
+                      - pattern-inside: |
+                          $MUX.$ROUTE(...).$ROUTE2(...).Handler($MH)
+                          ...
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $XR := http.NewCrossOriginProtection()
+                                  ...
+                              - pattern-inside: |
+                                  $XR = http.NewCrossOriginProtection()
+                                  ...
+                          - pattern-inside: |
+                              $MUX.Handle($PATH, $XR.Handler($MH))
+                              ...
+                  - pattern-either:
+                      - pattern: http.ListenAndServe($ADDR, $MUX)
+                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $MUX)
+                      - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $MUX, ...}'
+                      - pattern: 'http.Server{..., Handler: $MUX, ..., Addr: $ADDR, ...}'
+                      - pattern: http.ListenAndServe($ADDR, http.NewCrossOriginProtection().Handler($MUX))
+                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, http.NewCrossOriginProtection().Handler($MUX))
+                      - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: http.NewCrossOriginProtection().Handler($MUX), ...}'
+                      - pattern: 'http.Server{..., Handler: http.NewCrossOriginProtection().Handler($MUX), ..., Addr: $ADDR, ...}'
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $XM := http.NewCrossOriginProtection()
+                                  ...
+                              - pattern-inside: |
+                                  $XM = http.NewCrossOriginProtection()
+                                  ...
+                          - pattern-either:
+                              - pattern: http.ListenAndServe($ADDR, $XM.Handler($MUX))
+                              - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $XM.Handler($MUX))
+                              - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $XM.Handler($MUX), ...}'
+                              - pattern: 'http.Server{..., Handler: $XM.Handler($MUX), ..., Addr: $ADDR, ...}'
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          http.Handle($PATH, $MH)
+                          ...
+                      - pattern-inside: |
+                          http.Handle($PATH, http.NewCrossOriginProtection().Handler($MH))
+                          ...
+                      - pattern-inside: |
+                          http.Handle($PATH, $MH.$GETHANDLER())
+                          ...
+                      - pattern-inside: |
+                          http.HandleFunc($PATH, $MH.ServeHTTP)
+                          ...
+                  - pattern-either:
+                      - pattern: http.ListenAndServe($ADDR, nil)
+                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, nil)
+          - focus-metavariable: $ADDR
+      # A new variable from cross-origin protection (w := cop.Handler(h)), neither side wrapped
+      # by anything else.
+      - patterns:
+          # The file imports mcp-go's server package or the go-sdk's mcp package.
+          - pattern-not-regex: '\A(?:(?![^\n]*?"github\.com/(?:mark3labs/mcp-go/server|modelcontextprotocol/go-sdk/mcp)")[^\n]*+\n)*+(?![^\n]*?"github\.com/(?:mark3labs/mcp-go/server|modelcontextprotocol/go-sdk/mcp)")[^\n]*+\z'
+          # mcp-go's per-request hook anywhere in the file (also through an options slice).
+          - pattern-not-regex: (?s)\A(?=.*?\bWith(?:SSE|HTTP)ContextFunc\s*\().*
+          # Router middleware named for authentication (chi, gorilla: r.Use(requireJWT)) earlier
+          # in the same function (gofmt: a function ends at a "}" in column 0).
+          - pattern-not-regex: (?m)\.Use\([^\n]*?(?i:auth(?!ors?\b)|jwt|bearer|api[-_]?key|oidc|(?:verify|check|require|validate)\w*token)[^\n]*\n(?:[^\n]*\n)*?\}
+          - pattern-either:
+              - pattern-inside: |
+                  $INNER := $CTOR
+                  ...
+              - pattern-inside: |
+                  $INNER = $CTOR
+                  ...
+              - pattern-inside: |
+                  var $INNER $TYPE = $CTOR
+                  ...
+          - pattern-either:
+              - pattern-inside: |
+                  $MH := http.NewCrossOriginProtection().Handler($INNER)
+                  ...
+              - pattern-inside: |
+                  $MH = http.NewCrossOriginProtection().Handler($INNER)
+                  ...
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $COP := http.NewCrossOriginProtection()
+                          ...
+                      - pattern-inside: |
+                          $COP = http.NewCrossOriginProtection()
+                          ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          $MH := $COP.Handler($INNER)
+                          ...
+                      - pattern-inside: |
+                          $MH = $COP.Handler($INNER)
+                          ...
+          - pattern-not-inside: |
+              $INNER = $WRAP(..., $INNER, ...)
+              ...
+          - pattern-not-inside: |
+              $INNER = $WRAP(...)($INNER)
+              ...
+          - pattern-not-inside: |
+              $MH = $WRAP(..., $MH, ...)
+              ...
+          - pattern-not-inside: |
+              $MH = $WRAP(...)($MH)
+              ...
+          - pattern-not-inside: |
+              if $COND {
+                ...
+                $MH = $WRAP(..., $MH, ...)
+                ...
+              }
+              ...
+          - pattern-not-inside: |
+              if $COND {
+                ...
+                $MH = $WRAP(...)($MH)
+                ...
+              }
+              ...
+          # mcp-go's or the go-sdk's transport, built right there: the regex anchors it, so a
+          # transport built inside a wrapper call (withAuth(server.NewSSEServer(s))) doesn't count.
+          # A go-sdk getServer that can return nil refuses the request.
+          - metavariable-regex:
+              metavariable: $CTOR
+              regex: ^\w+\.New(?:SSE|StreamableHTTP)(?:Server|Handler)\(
+          - metavariable-pattern:
+              metavariable: $CTOR
+              patterns:
+                  - pattern-not: |
+                      $PKG.$NEW(func(...) $RT {
+                        ...
+                        return nil
+                        ...
+                      }, ...)
+                  - pattern-either:
+                      - pattern: $PKG.NewSSEServer(...)
+                      - pattern: $PKG.NewStreamableHTTPServer(...)
+                      - pattern: $PKG.NewSSEHandler(...)
+                      - pattern: $PKG.NewStreamableHTTPHandler(...)
+          - pattern-either:
+              - pattern: http.ListenAndServe($ADDR, $MH)
+              - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $MH)
+              - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $MH, ...}'
+              - pattern: 'http.Server{..., Handler: $MH, ..., Addr: $ADDR, ...}'
+              - pattern: http.ListenAndServe($ADDR, http.NewCrossOriginProtection().Handler($MH))
+              - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, http.NewCrossOriginProtection().Handler($MH))
+              - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: http.NewCrossOriginProtection().Handler($MH), ...}'
+              - pattern: 'http.Server{..., Handler: http.NewCrossOriginProtection().Handler($MH), ..., Addr: $ADDR, ...}'
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $XO := http.NewCrossOriginProtection()
+                          ...
+                      - pattern-inside: |
+                          $XO = http.NewCrossOriginProtection()
+                          ...
+                  - pattern-either:
+                      - pattern: http.ListenAndServe($ADDR, $XO.Handler($MH))
+                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $XO.Handler($MH))
+                      - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $XO.Handler($MH), ...}'
+                      - pattern: 'http.Server{..., Handler: $XO.Handler($MH), ..., Addr: $ADDR, ...}'
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $MUX.Handle($PATH, $MH)
+                          ...
+                      - pattern-inside: |
+                          $MUX.Handle($PATH, $MH.$GETHANDLER())
+                          ...
+                      - pattern-inside: |
+                          $MUX.HandleFunc($PATH, $MH.ServeHTTP)
+                          ...
+                      - pattern-inside: |
+                          $MUX.Handle($PATH, http.NewCrossOriginProtection().Handler($MH))
+                          ...
+                      - pattern-inside: |
+                          $MUX.Mount($PATH, $MH)
+                          ...
+                      - pattern-inside: |
+                          $MUX.Method($METHOD, $PATH, $MH)
+                          ...
+                      - pattern-inside: |
+                          $MUX.$ROUTE(...).Handler($MH)
+                          ...
+                      - pattern-inside: |
+                          $MUX.$ROUTE(...).$ROUTE2(...).Handler($MH)
+                          ...
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $XR := http.NewCrossOriginProtection()
+                                  ...
+                              - pattern-inside: |
+                                  $XR = http.NewCrossOriginProtection()
+                                  ...
+                          - pattern-inside: |
+                              $MUX.Handle($PATH, $XR.Handler($MH))
+                              ...
+                  - pattern-either:
+                      - pattern: http.ListenAndServe($ADDR, $MUX)
+                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $MUX)
+                      - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $MUX, ...}'
+                      - pattern: 'http.Server{..., Handler: $MUX, ..., Addr: $ADDR, ...}'
+                      - pattern: http.ListenAndServe($ADDR, http.NewCrossOriginProtection().Handler($MUX))
+                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, http.NewCrossOriginProtection().Handler($MUX))
+                      - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: http.NewCrossOriginProtection().Handler($MUX), ...}'
+                      - pattern: 'http.Server{..., Handler: http.NewCrossOriginProtection().Handler($MUX), ..., Addr: $ADDR, ...}'
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $XM := http.NewCrossOriginProtection()
+                                  ...
+                              - pattern-inside: |
+                                  $XM = http.NewCrossOriginProtection()
+                                  ...
+                          - pattern-either:
+                              - pattern: http.ListenAndServe($ADDR, $XM.Handler($MUX))
+                              - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $XM.Handler($MUX))
+                              - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $XM.Handler($MUX), ...}'
+                              - pattern: 'http.Server{..., Handler: $XM.Handler($MUX), ..., Addr: $ADDR, ...}'
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          http.Handle($PATH, $MH)
+                          ...
+                      - pattern-inside: |
+                          http.Handle($PATH, http.NewCrossOriginProtection().Handler($MH))
+                          ...
+                      - pattern-inside: |
+                          http.Handle($PATH, $MH.$GETHANDLER())
+                          ...
+                      - pattern-inside: |
+                          http.HandleFunc($PATH, $MH.ServeHTTP)
+                          ...
+                  - pattern-either:
+                      - pattern: http.ListenAndServe($ADDR, nil)
+                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, nil)
+          - focus-metavariable: $ADDR
+      # The transport built inline where it is started, served, or registered.
+      - patterns:
+          # The file imports mcp-go's server package or the go-sdk's mcp package.
+          - pattern-not-regex: '\A(?:(?![^\n]*?"github\.com/(?:mark3labs/mcp-go/server|modelcontextprotocol/go-sdk/mcp)")[^\n]*+\n)*+(?![^\n]*?"github\.com/(?:mark3labs/mcp-go/server|modelcontextprotocol/go-sdk/mcp)")[^\n]*+\z'
+          # mcp-go's per-request hook anywhere in the file (also through an options slice).
+          - pattern-not-regex: (?s)\A(?=.*?\bWith(?:SSE|HTTP)ContextFunc\s*\().*
+          # Router middleware named for authentication (chi, gorilla: r.Use(requireJWT)) earlier
+          # in the same function (gofmt: a function ends at a "}" in column 0).
+          - pattern-not-regex: (?m)\.Use\([^\n]*?(?i:auth(?!ors?\b)|jwt|bearer|api[-_]?key|oidc|(?:verify|check|require|validate)\w*token)[^\n]*\n(?:[^\n]*\n)*?\}
+          - pattern-either:
+              - patterns:
+                  - pattern: $MH.Start($ADDR)
+                  - metavariable-regex:
+                      metavariable: $MH
+                      regex: ^\w+\.New(?:SSEServer|StreamableHTTPServer)\(
+                  - metavariable-pattern:
+                      metavariable: $MH
+                      patterns:
+                          - pattern-not: $PKG.$NEW(..., $OPT.WithHTTPServer(...), ...)
+                          - pattern-not: $PKG.$NEW(..., $OPT.WithStreamableHTTPServer(...), ...)
+                          - pattern-either:
+                              - pattern: $PKG.NewSSEServer(...)
+                              - pattern: $PKG.NewStreamableHTTPServer(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: http.ListenAndServe($ADDR, $MH)
+                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $MH)
+                      - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $MH, ...}'
+                      - pattern: 'http.Server{..., Handler: $MH, ..., Addr: $ADDR, ...}'
+                      - pattern: http.ListenAndServe($ADDR, http.NewCrossOriginProtection().Handler($MH))
+                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, http.NewCrossOriginProtection().Handler($MH))
+                      - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: http.NewCrossOriginProtection().Handler($MH), ...}'
+                      - pattern: 'http.Server{..., Handler: http.NewCrossOriginProtection().Handler($MH), ..., Addr: $ADDR, ...}'
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $XO := http.NewCrossOriginProtection()
+                                  ...
+                              - pattern-inside: |
+                                  $XO = http.NewCrossOriginProtection()
+                                  ...
+                          - pattern-either:
+                              - pattern: http.ListenAndServe($ADDR, $XO.Handler($MH))
+                              - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $XO.Handler($MH))
+                              - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $XO.Handler($MH), ...}'
+                              - pattern: 'http.Server{..., Handler: $XO.Handler($MH), ..., Addr: $ADDR, ...}'
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  $MUX.Handle($PATH, $MH)
+                                  ...
+                              - pattern-inside: |
+                                  $MUX.Handle($PATH, http.NewCrossOriginProtection().Handler($MH))
+                                  ...
+                              - pattern-inside: |
+                                  $MUX.Mount($PATH, $MH)
+                                  ...
+                              - pattern-inside: |
+                                  $MUX.Method($METHOD, $PATH, $MH)
+                                  ...
+                              - pattern-inside: |
+                                  $MUX.$ROUTE(...).Handler($MH)
+                                  ...
+                              - pattern-inside: |
+                                  $MUX.$ROUTE(...).$ROUTE2(...).Handler($MH)
+                                  ...
+                              - patterns:
+                                  - pattern-either:
+                                      - pattern-inside: |
+                                          $XR := http.NewCrossOriginProtection()
+                                          ...
+                                      - pattern-inside: |
+                                          $XR = http.NewCrossOriginProtection()
+                                          ...
+                                  - pattern-inside: |
+                                      $MUX.Handle($PATH, $XR.Handler($MH))
+                                      ...
+                          - pattern-either:
+                              - pattern: http.ListenAndServe($ADDR, $MUX)
+                              - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $MUX)
+                              - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $MUX, ...}'
+                              - pattern: 'http.Server{..., Handler: $MUX, ..., Addr: $ADDR, ...}'
+                              - pattern: http.ListenAndServe($ADDR, http.NewCrossOriginProtection().Handler($MUX))
+                              - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, http.NewCrossOriginProtection().Handler($MUX))
+                              - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: http.NewCrossOriginProtection().Handler($MUX), ...}'
+                              - pattern: 'http.Server{..., Handler: http.NewCrossOriginProtection().Handler($MUX), ..., Addr: $ADDR, ...}'
+                              - patterns:
+                                  - pattern-either:
+                                      - pattern-inside: |
+                                          $XM := http.NewCrossOriginProtection()
+                                          ...
+                                      - pattern-inside: |
+                                          $XM = http.NewCrossOriginProtection()
+                                          ...
+                                  - pattern-either:
+                                      - pattern: http.ListenAndServe($ADDR, $XM.Handler($MUX))
+                                      - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, $XM.Handler($MUX))
+                                      - pattern: 'http.Server{..., Addr: $ADDR, ..., Handler: $XM.Handler($MUX), ...}'
+                                      - pattern: 'http.Server{..., Handler: $XM.Handler($MUX), ..., Addr: $ADDR, ...}'
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  http.Handle($PATH, $MH)
+                                  ...
+                              - pattern-inside: |
+                                  http.Handle($PATH, http.NewCrossOriginProtection().Handler($MH))
+                                  ...
+                          - pattern-either:
+                              - pattern: http.ListenAndServe($ADDR, nil)
+                              - pattern: http.ListenAndServeTLS($ADDR, $CERT, $KEY, nil)
+                  - metavariable-regex:
+                      metavariable: $MH
+                      regex: ^\w+\.New(?:SSE|StreamableHTTP)(?:Server|Handler)\(
+                  - metavariable-pattern:
+                      metavariable: $MH
+                      patterns:
+                          - pattern-not: |
+                              $PKG.$NEW(func(...) $RT {
+                                ...
+                                return nil
+                                ...
+                              }, ...)
+                          - pattern-either:
+                              - pattern: $PKG.NewSSEServer(...)
+                              - pattern: $PKG.NewStreamableHTTPServer(...)
+                              - pattern: $PKG.NewSSEHandler(...)
+                              - pattern: $PKG.NewStreamableHTTPHandler(...)
+          - focus-metavariable: $ADDR
+    metadata:
+      category: security
+      subcategory: [vuln]
+      pack-category: mcp-server
+      owasp-llm:
+        - "LLM03:2026 - Excessive Agency"
+        - "LLM06:2025 - Excessive Agency"
+      owasp-agentic:
+        - "ASI03 - Identity and Privilege Abuse"
+      owasp-mcp:
+        - "MCP07:2025 - Insufficient Authentication & Authorization"
+        - "MCP09:2025 - Shadow MCP Servers"
+      owasp-aisvs:
+        - "v1.01-C10.2.1 - Authentication & Authorization"
+        - "v1.01-C10.3.1 - Secure Transport"
+      mitre-atlas:
+        - "AML.T0132 - Misconfigured or Publicly Exposed AI Services"
+        - "AML.T0053 - AI Agent Tool Invocation"
+      cwe:
+        - "CWE-306: Missing Authentication for Critical Function"
+        - "CWE-1327: Binding to an Unrestricted IP Address"
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      technology: [mcp, mcp-go, go-sdk, net-http]
+      # SDK shapes checked 2026-12-05 against the tagged sources below.
+      references:
+        - https://github.com/mark3labs/mcp-go/blob/v1.7.0/server/sse.go
+        - https://github.com/mark3labs/mcp-go/blob/v1.7.0/server/streamable_http.go
+        - https://github.com/mark3labs/mcp-go/blob/v1.7.0/server/http_transport_options.go
+        - https://github.com/modelcontextprotocol/go-sdk/blob/v1.9.0/mcp/streamable.go
+        - https://github.com/modelcontextprotocol/go-sdk/blob/v1.9.0/mcp/sse.go
+        - https://github.com/modelcontextprotocol/go-sdk/blob/v1.9.0/auth/auth.go
+        - https://github.com/advisories/GHSA-m932-63jc-4jqq
+        - https://github.com/OWASP/www-project-mcp-top-10/blob/165fe0f78ef104459237b4a8e0f6e78db9b02391/2025/MCP07-2025%E2%80%93Insufficient-Authentication%26Authorization.md
+        - https://github.com/OWASP/www-project-mcp-top-10/blob/165fe0f78ef104459237b4a8e0f6e78db9b02391/2025/MCP09-2025%E2%80%93Shadow-MCP-Servers.md
+        - https://cwe.mitre.org/data/definitions/1327.html

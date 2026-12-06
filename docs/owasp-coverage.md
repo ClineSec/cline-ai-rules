@@ -9,7 +9,7 @@ can map to several categories, so the counts overlap. A dash means no rule maps 
 | --- | --- | --- |
 | LLM01:2026 | Prompt Injection | 20 |
 | LLM02:2026 | Sensitive Information Disclosure | 29 |
-| LLM03:2026 | Excessive Agency | 99 |
+| LLM03:2026 | Excessive Agency | 100 |
 | LLM04:2026 | Supply Chain | 58 |
 | LLM05:2026 | Data and Model Poisoning | 2 |
 | LLM06:2026 | Unbounded Consumption | 5 |
@@ -19,7 +19,7 @@ can map to several categories, so the counts overlap. A dash means no rule maps 
 | LLM10:2026 | Improper Output Handling | 36 |
 | ASI01 | Agent Goal Hijack | 19 |
 | ASI02 | Tool Misuse and Exploitation | 107 |
-| ASI03 | Identity and Privilege Abuse | 37 |
+| ASI03 | Identity and Privilege Abuse | 38 |
 | ASI04 | Agentic Supply Chain Vulnerabilities | 60 |
 | ASI05 | Unexpected Code Execution (RCE) | 75 |
 | ASI06 | Memory & Context Poisoning | 5 |
@@ -33,7 +33,7 @@ can map to several categories, so the counts overlap. A dash means no rule maps 
 | MCP04:2025 | Software Supply Chain Attacks & Dependency Tampering (beta) | 34 |
 | MCP05:2025 | Command Injection & Execution (beta) | 9 |
 | MCP06:2025 | Intent Flow Subversion (beta) | — |
-| MCP07:2025 | Insufficient Authentication & Authorization (beta) | 11 |
+| MCP07:2025 | Insufficient Authentication & Authorization (beta) | 12 |
 | MCP08:2025 | Lack of Audit and Telemetry (beta) | — |
-| MCP09:2025 | Shadow MCP Servers (beta) | 37 |
+| MCP09:2025 | Shadow MCP Servers (beta) | 38 |
 | MCP10:2025 | Context Injection & Over-Sharing (beta) | 4 |

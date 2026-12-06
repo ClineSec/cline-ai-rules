@@ -224,3 +224,11 @@ findings:
     note: >-
       The status line pipes a remote script into bash on every refresh; the URL's & sits in
       single quotes. The headers helper piped into jq is a near-miss.
+  - rule: mcp-server-exposed-without-auth-go
+    file: cmd/buildbox/main.go
+    line_contains: "if err := httpSrv.Start(addr); err != nil {"
+    note: >-
+      BUILDBOX_TRANSPORT=http serves every git and build-history tool to the build network on
+      the defaultListen constant (":8932", every interface) through the getenv helper, with no
+      authentication. cmd/buildbox-http listens on ":8931" only behind
+      auth.RequireBearerToken and otherwise on 127.0.0.1, and stays quiet.

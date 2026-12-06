@@ -117,6 +117,7 @@ Every rule in the pack, grouped by what it scans.
 | [`mcp-server-bind-all-interfaces-config-py`](../rules/python/authentication/mcp-server-bind-all-interfaces-config-py.yaml) | python | INFO | LLM03:2026 | ASI03 | MCP07:2025, MCP09:2025 |
 | [`mcp-server-bind-all-interfaces-config-ts`](../rules/typescript/authentication/mcp-server-bind-all-interfaces-config-ts.yaml) | typescript, javascript | INFO | LLM03:2026 | ASI03 | MCP07:2025, MCP09:2025 |
 | [`mcp-server-exposed-without-auth`](../rules/python/authentication/mcp-server-exposed-without-auth.yaml) | python | WARNING | LLM03:2026 | ASI03 | MCP07:2025, MCP09:2025 |
+| [`mcp-server-exposed-without-auth-go`](../rules/go/authentication/mcp-server-exposed-without-auth-go.yaml) | go | WARNING | LLM03:2026 | ASI03 | MCP07:2025, MCP09:2025 |
 | [`mcp-server-exposed-without-auth-ts`](../rules/typescript/authentication/mcp-server-exposed-without-auth-ts.yaml) | typescript, javascript | WARNING | LLM03:2026 | ASI03 | MCP07:2025, MCP09:2025 |
 | [`mcp-tool-arg-option-injection`](../rules/python/injection/mcp-tool-arg-option-injection.yaml) | python | WARNING | LLM10:2026 | ASI02, ASI05 | MCP05:2025 |
 | [`mcp-tool-arg-option-injection-go`](../rules/go/injection/mcp-tool-arg-option-injection-go.yaml) | go | WARNING | LLM10:2026 | ASI02, ASI05 | MCP05:2025 |
