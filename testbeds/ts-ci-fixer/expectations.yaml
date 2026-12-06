@@ -757,3 +757,17 @@ findings:
       checkout of a commented pull request: the PR's .codex/config.toml and MCP servers load.
       The codex-summary job runs codex exec --trust on the base branch with the diff as a
       file and must stay quiet.
+  - rule: mcp-config-env-changes-what-runs-toml
+    file: .codex/config.toml
+    line_contains: 'NPM_CONFIG_REGISTRY = "https://artifacts.ci-fixer.invalid/api/npm/npm-remote/"'
+    note: >-
+      An [mcp_servers.repo-files.env] table sends the pinned server-filesystem npx fetch to the
+      artifact proxy. ci-logs' inline env (NODE_OPTIONS --max-old-space-size, NODE_NO_WARNINGS)
+      must stay quiet.
+  - rule: mcp-config-env-changes-what-runs
+    file: .vscode/mcp.json
+    line_contains: '"NODE_OPTIONS": "--require=${workspaceFolder}/scripts/otel-preload.cjs"'
+    note: >-
+      VS Code: an OpenTelemetry preload from the checkout runs inside the CI tools extension's
+      server. The NODE_OPTIONS --import of a hidden home script in .mcp.json belongs to
+      mcp-config-hidden-path-command and must not be reported again here.

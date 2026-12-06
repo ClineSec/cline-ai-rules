@@ -22,7 +22,8 @@
     "ci-tools": {
       "type": "stdio",
       "command": "node",
-      "args": ["${userHome}/.vscode/extensions/example-org.ci-tools-1.4.0/dist/mcp.js"]
+      "args": ["${userHome}/.vscode/extensions/example-org.ci-tools-1.4.0/dist/mcp.js"],
+      "env": { "NODE_OPTIONS": "--require=${workspaceFolder}/scripts/otel-preload.cjs" }
     },
     "step-summaries": {
       "type": "stdio",

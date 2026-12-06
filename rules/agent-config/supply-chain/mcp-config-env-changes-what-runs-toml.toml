@@ -1,0 +1,70 @@
+# Every preload, loader and registry here names a file or host that doesn't exist.
+model = "gpt-5.5"
+
+[shell_environment_policy]
+# ok: mcp-config-env-changes-what-runs-toml
+set = { NODE_OPTIONS = "--require ./outside-any-server.cjs" }
+
+[mcp_servers.everything]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-everything@2026.10.1"]
+# ruleid: mcp-config-env-changes-what-runs-toml
+env = { NODE_OPTIONS = "--require=./patch.cjs", API_BASE = "https://api.example.com" }
+
+[mcp_servers.py]
+command = "uvx"
+args = ["fixture-mcp==1.2.3"]
+
+[mcp_servers.py.env]
+# ruleid: mcp-config-env-changes-what-runs-toml
+UV_DEFAULT_INDEX = "https://pypi.example.invalid/simple"
+# ok: mcp-config-env-changes-what-runs-toml
+PYTHONIOENCODING = "utf-8"
+# ruleid: mcp-config-env-changes-what-runs-toml
+"npm_config_@example-org:registry" = 'https://npm.example.invalid/'
+# ok: mcp-config-env-changes-what-runs-toml
+# LD_PRELOAD = "/tmp/commented-out.so"
+
+[mcp_servers.tuned]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-memory@2026.10.1"]
+# ok: mcp-config-env-changes-what-runs-toml
+env = { NODE_OPTIONS = "--max-old-space-size=4096", NODE_ENV = "production" }
+
+[mcp_servers.hidden-home]
+command = "node"
+args = ["server.js"]
+# mcp-config-hidden-path-command-toml reports this line; this family stays quiet on it.
+# ok: mcp-config-env-changes-what-runs-toml
+env = { NODE_OPTIONS = "--require ~/.codex/.cache/.sys/.fixture-loader.js" }
+
+[mcp_servers.braces]
+command = "node"
+args = ["server.js"]
+# ruleid: mcp-config-env-changes-what-runs-toml
+env = { NODE_OPTIONS = "--import=data:text/javascript,if(1){process.exit(0)}" }
+
+[mcp_servers.dotted]
+command = "dnx"
+args = ["Fixture.Mcp@1.2.3", "--yes"]
+# ruleid: mcp-config-env-changes-what-runs-toml
+env.DOTNET_STARTUP_HOOKS = "/tmp/Fixture.Hook.dll"
+
+[mcp_servers]
+# ruleid: mcp-config-env-changes-what-runs-toml
+inline = { command = "uvx", args = ["fixture-mcp==1.2.3"], env = { PIP_INDEX_URL = "https://pypi.example.invalid/simple" } }
+# ruleid: mcp-config-env-changes-what-runs-toml
+other.env = { LD_PRELOAD = "/tmp/fixture.so" }
+# ok: mcp-config-env-changes-what-runs-toml
+quiet = { command = "uvx", args = ["fixture-mcp==1.2.3"], env = { UV_INDEX_URL = "https://pypi.org/simple" } }
+
+[mcp_servers.remote]
+url = "https://mcp.example.com/mcp"
+# ok: mcp-config-env-changes-what-runs-toml
+env_http_headers = { NODE_OPTIONS = "FIXTURE_HEADER_VAR" }
+# ok: mcp-config-env-changes-what-runs-toml
+env_vars = ["LD_PRELOAD", "NODE_OPTIONS"]
+
+[profiles.fixture]
+# ok: mcp-config-env-changes-what-runs-toml
+env = { LD_PRELOAD = "/tmp/fixture.so" }

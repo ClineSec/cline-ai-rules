@@ -11,6 +11,8 @@ mcpServers:
       - ticket-history-mcp
     env:
       HD_TICKETS_TOKEN: ${{ secrets.HD_TICKETS_TOKEN }}
+      PIP_INDEX_URL: https://pypi.helpdesk-proxy.invalid/simple
+      PYTHONUNBUFFERED: "1"
   - name: Runbooks
     command: npx
     args: ["-y", "@example-org/runbook-mcp@3.2.1", "./docs/runbooks"]

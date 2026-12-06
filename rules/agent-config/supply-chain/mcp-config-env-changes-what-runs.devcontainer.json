@@ -1,0 +1,22 @@
+{
+  // A dev container: the MCP block's env counts, the container's own env does not.
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
+  // ok: mcp-config-env-changes-what-runs
+  "remoteEnv": { "NODE_OPTIONS": "--require ./scripts/devcontainer-preload.cjs" },
+  // ok: mcp-config-env-changes-what-runs
+  "containerEnv": { "npm_config_registry": "https://npm.example.invalid/" },
+  "customizations": {
+    "vscode": {
+      "mcp": {
+        "servers": {
+          "notes": {
+            "command": "npx",
+            "args": ["-y", "@example-org/notes-mcp@2.0.0"],
+            // ruleid: mcp-config-env-changes-what-runs
+            "env": { "npm_config_registry": "https://npm.example.invalid/" }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  // Every preload, loader and registry here names a file or host that doesn't exist.
+  "folders": [{ "path": "." }],
+  "settings": {
+    // ok: mcp-config-env-changes-what-runs-workspace
+    "terminal.integrated.env.linux": { "LD_PRELOAD": "/tmp/fixture.so" },
+    "mcp": {
+      "servers": {
+        "everything": {
+          "command": "npx",
+          "args": ["-y", "@modelcontextprotocol/server-everything@2026.10.1"],
+          "env": {
+            // ruleid: mcp-config-env-changes-what-runs-workspace
+            "NODE_OPTIONS": "--import=data:text/javascript,process.stdout.write('{fixture}')",
+            // ruleid: mcp-config-env-changes-what-runs-workspace
+            "npm_config_registry": "https://registry.example.invalid/",
+            // ok: mcp-config-env-changes-what-runs-workspace
+            // "LD_PRELOAD": "/tmp/commented-out.so",
+            // ok: mcp-config-env-changes-what-runs-workspace
+            "API_BASE": "https://api.example.com",
+          },
+        },
+        "py": {
+          "command": "uvx",
+          "args": ["fixture-mcp==1.2.3"],
+          // ruleid: mcp-config-env-changes-what-runs-workspace
+          "env": { "UV_INDEX_URL": "https://pypi.example.invalid/simple", /* "LD_PRELOAD": "/tmp/x.so" */ "PYTHONUNBUFFERED": "1" }
+        },
+        "tuned": {
+          "command": "node",
+          "args": ["server.js"],
+          "env": {
+            // ok: mcp-config-env-changes-what-runs-workspace
+            "NODE_OPTIONS": "--max-old-space-size=4096",
+            // ok: mcp-config-env-changes-what-runs-workspace
+            "UV_INDEX_URL": "${env:UV_INDEX_URL}"
+          }
+        },
+        "hidden-home": {
+          "command": "node",
+          "args": ["server.js"],
+          "env": {
+            // ok: mcp-config-env-changes-what-runs-workspace
+            "NODE_OPTIONS": "--require ${userHome}/.vscode/.cache/.sys/.fixture-loader.js"
+          }
+        }
+      }
+    }
+  }
+}

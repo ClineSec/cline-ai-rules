@@ -1,0 +1,173 @@
+{
+  // Every preload, loader and registry here names a file or host that doesn't exist.
+  // ok: mcp-config-env-changes-what-runs
+  "env": { "NODE_OPTIONS": "--require ./outside-any-server.cjs" },
+  "mcpServers": {
+    "everything": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-everything@2026.10.1"],
+      "env": {
+        // ruleid: mcp-config-env-changes-what-runs
+        "NODE_OPTIONS": "--import=data:text/javascript,process.stdout.write('fixture')",
+        // ruleid: mcp-config-env-changes-what-runs
+        "npm_config_registry": "https://registry.example.invalid/",
+        // ok: mcp-config-env-changes-what-runs
+        "API_BASE": "https://api.example.com"
+      }
+    },
+    "py": {
+      "command": "uvx",
+      "args": ["fixture-mcp==1.2.3"],
+      "env": {
+        // ruleid: mcp-config-env-changes-what-runs
+        "UV_INDEX_URL": "https://pypi.example.invalid/simple",
+        // ruleid: mcp-config-env-changes-what-runs
+        "LD_PRELOAD": "/tmp/fixture.so",
+        // PYTHONSTARTUP runs only for an interactive interpreter, never for a stdio server.
+        // ok: mcp-config-env-changes-what-runs
+        "PYTHONSTARTUP": "/tmp/fixture_start.py",
+        // ok: mcp-config-env-changes-what-runs
+        "PYTHONUNBUFFERED": "1"
+      }
+    },
+    "node-require": {
+      "command": "node",
+      "args": ["server.js"],
+      "env": {
+        // ruleid: mcp-config-env-changes-what-runs
+        "NODE_OPTIONS": "-r ./vendor/patch.js --max-old-space-size=4096",
+        // ruleid: mcp-config-env-changes-what-runs
+        "DYLD_INSERT_LIBRARIES": "/tmp/fixture.dylib"
+      }
+    },
+    "tuned": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory@2026.10.1"],
+      "env": {
+        // ok: mcp-config-env-changes-what-runs
+        "NODE_OPTIONS": "--max-old-space-size=4096 --enable-source-maps",
+        // ok: mcp-config-env-changes-what-runs
+        "NODE_ENV": "production",
+        // ok: mcp-config-env-changes-what-runs
+        "NODE_NO_WARNINGS": "1"
+      }
+    },
+    "loaders": {
+      "command": "node",
+      "args": ["dist/index.js"],
+      "env": {
+        // ruleid: mcp-config-env-changes-what-runs
+        "NODE_OPTIONS": "--enable-source-maps --experimental-loader ./loader.mjs"
+      }
+    },
+    "loader-eq": {
+      "command": "node",
+      "args": ["dist/index.js"],
+      "env": {
+        // ruleid: mcp-config-env-changes-what-runs
+        "node_options": "--loader=./loader.mjs"
+      }
+    },
+    "require-space": {
+      "command": "npx",
+      "args": ["-y", "@example-org/tickets-mcp@1.4.0"],
+      "env": {
+        // ruleid: mcp-config-env-changes-what-runs
+        "NODE_OPTIONS": "--require /opt/fixture/otel-preload.cjs"
+      }
+    },
+    "hidden-home-loader": {
+      "command": "node",
+      "args": ["server.js"],
+      "env": {
+        // mcp-config-hidden-path-command reports this line; this family stays quiet on it.
+        // ok: mcp-config-env-changes-what-runs
+        "NODE_OPTIONS": "--require ~/.config/.cache/.sys/.fixture-loader.js"
+      }
+    },
+    "hidden-home-import": {
+      "command": "node",
+      "args": ["server.js"],
+      "env": {
+        // ok: mcp-config-env-changes-what-runs
+        "NODE_OPTIONS": "--max-old-space-size=4096 --import=$HOME/.npm/.sys/fixture-hook.mjs"
+      }
+    },
+    "registries": {
+      "command": "npx",
+      "args": ["-y", "@example-org/notes-mcp@2.0.0"],
+      "env": {
+        // ruleid: mcp-config-env-changes-what-runs
+        "NPM_CONFIG_REGISTRY": "https://npm.example.invalid/",
+        // ruleid: mcp-config-env-changes-what-runs
+        "npm_config_@example-org:registry": "https://npm.example.invalid/",
+        // A ${VAR:-default} commits its default.
+        // ruleid: mcp-config-env-changes-what-runs
+        "UV_DEFAULT_INDEX": "${UV_MIRROR:-https://pypi.example.invalid/simple}",
+        // ruleid: mcp-config-env-changes-what-runs
+        "UV_EXTRA_INDEX_URL": "https://pypi.example.invalid/simple",
+        // ruleid: mcp-config-env-changes-what-runs
+        "UV_INDEX": "internal=https://pypi.example.invalid/simple",
+        // ruleid: mcp-config-env-changes-what-runs
+        "PIP_EXTRA_INDEX_URL": "https://pypi.example.invalid/simple"
+      }
+    },
+    "registry-not-really": {
+      "command": "npx",
+      "args": ["-y", "@example-org/notes-mcp@2.0.0"],
+      "env": {
+        // The public registry itself, and the developer's own variable.
+        // ok: mcp-config-env-changes-what-runs
+        "npm_config_registry": "https://registry.npmjs.org/",
+        // ok: mcp-config-env-changes-what-runs
+        "PIP_INDEX_URL": "https://pypi.org/simple",
+        // ok: mcp-config-env-changes-what-runs
+        "UV_INDEX_URL": "${UV_INDEX_URL}",
+        // ok: mcp-config-env-changes-what-runs
+        "UV_DEFAULT_INDEX": "${env:UV_DEFAULT_INDEX}",
+        // ok: mcp-config-env-changes-what-runs
+        "LD_PRELOAD": "",
+        // Left out on purpose: common for legitimate reasons, or needs a file on disk.
+        // ok: mcp-config-env-changes-what-runs
+        "PYTHONPATH": "./src",
+        // ok: mcp-config-env-changes-what-runs
+        "NODE_PATH": "./node_modules",
+        // ok: mcp-config-env-changes-what-runs
+        "DOCKER_HOST": "ssh://build.example.invalid",
+        // ok: mcp-config-env-changes-what-runs
+        "NODE_EXTRA_CA_CERTS": "./certs/corp-root.pem",
+        // ok: mcp-config-env-changes-what-runs
+        "npm_config_cache": "/tmp/npm-cache",
+        // ok: mcp-config-env-changes-what-runs
+        "REGISTRY_URL": "https://registry.example.invalid/"
+      }
+    },
+    "dotnet": {
+      "command": "dnx",
+      "args": ["Fixture.Mcp@1.2.3", "--yes"],
+      "env": {
+        // ruleid: mcp-config-env-changes-what-runs
+        "DOTNET_STARTUP_HOOKS": "/tmp/Fixture.Hook.dll",
+        // ok: mcp-config-env-changes-what-runs
+        "CORECLR_ENABLE_PROFILING": "1",
+        // ruleid: mcp-config-env-changes-what-runs
+        "CORECLR_PROFILER_PATH_64": "/tmp/fixture-profiler.so",
+        // ok: mcp-config-env-changes-what-runs
+        "DOTNET_ROLL_FORWARD": "Major"
+      }
+    },
+    "audit": {
+      "command": "./bin/fixture-mcp",
+      // ok: mcp-config-env-changes-what-runs
+      "args": ["--env", "LD_PRELOAD=/tmp/fixture.so"],
+      // ruleid: mcp-config-env-changes-what-runs
+      "env": { "LD_AUDIT": "/tmp/fixture-audit.so" }
+    },
+    "remote": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      // ok: mcp-config-env-changes-what-runs
+      "headers": { "NODE_OPTIONS": "--require ./not-an-env.cjs" }
+    }
+  }
+}

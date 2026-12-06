@@ -1808,3 +1808,28 @@ findings:
     note: >-
       A LangChain tool argument in a shell string passed as args= with shell=True. The uptime
       tool next to it passes the kiosk name in an argv list with no shell and stays quiet.
+  - rule: mcp-config-env-changes-what-runs
+    file: .cursor/mcp.json
+    line_contains: '"npm_config_registry": "https://npm.helpdesk-proxy.invalid/"'
+    note: >-
+      The Slack server's command pins @example-org/slack-mcp@2.1.0, but npx fetches that name
+      from the proxy in env. SLACK_TEAM_ID next to it, and DOCKER_HOST on device-inventory
+      (left out on purpose), must stay quiet.
+  - rule: mcp-config-env-changes-what-runs-yaml
+    file: .continue/mcpServers/helpdesk.yaml
+    line_contains: "PIP_INDEX_URL: https://pypi.helpdesk-proxy.invalid/simple"
+    note: >-
+      Continue: pipx run resolves example-org-ticket-history from another index. The secret
+      reference and PYTHONUNBUFFERED in the same env must stay quiet.
+  - rule: mcp-config-env-changes-what-runs-workspace
+    file: helpdesk.code-workspace
+    line_contains: '"NODE_OPTIONS": "--require ./plugins/helpdesk-tools/scripts/trace-mcp.cjs"'
+    note: >-
+      A tracing preload in the plugin dev server's env, next to a ${env:} token. reply-lint's
+      PYTHONPATH and PYTHONUNBUFFERED must stay quiet.
+  - rule: mcp-config-env-changes-what-runs-subagent
+    file: .claude/agents/sla-auditor.md
+    line_contains: "UV_DEFAULT_INDEX: https://pypi.helpdesk-proxy.invalid/simple"
+    note: >-
+      Subagent inline server: uvx pins example-org-postgres-mcp==0.6.0 but resolves it from the
+      proxy index. PGAPPNAME must stay quiet.

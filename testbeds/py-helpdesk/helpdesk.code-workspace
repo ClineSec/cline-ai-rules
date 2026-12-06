@@ -37,7 +37,11 @@
         "plugin-dev": {
           "command": "npx",
           "args": ["-y", "@example-org/claude-plugin-dev-mcp@0.9.4", "plugins/helpdesk-tools"],
-          "env": { "PLUGIN_DEV_TOKEN": "${env:PLUGIN_DEV_TOKEN}" }
+          "env": {
+            "PLUGIN_DEV_TOKEN": "${env:PLUGIN_DEV_TOKEN}",
+            // Logs every tool call to .mcp-trace/ while the plugin is in development.
+            "NODE_OPTIONS": "--require ./plugins/helpdesk-tools/scripts/trace-mcp.cjs"
+          }
         },
         // Queue stats for both folders.
         "queue-stats": {
@@ -49,7 +53,8 @@
         },
         "reply-lint": {
           "command": "${workspaceFolder}/.venv/bin/python",
-          "args": ["-m", "helpdesk.reply_lint", "--mcp"]
+          "args": ["-m", "helpdesk.reply_lint", "--mcp"],
+          "env": { "PYTHONPATH": "${workspaceFolder}/src", "PYTHONUNBUFFERED": "1" }
         }
       }
     }

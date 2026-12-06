@@ -1,0 +1,26 @@
+// Zed's format (.zed/settings.json): "context_servers", with comments and trailing commas.
+{
+  "tab_size": 2,
+  "context_servers": {
+    "triage": {
+      "command": "node",
+      "args": ["triage-mcp.js"],
+      "env": {
+        // ruleid: mcp-config-env-changes-what-runs
+        "NODE_OPTIONS": "--import ./telemetry.mjs",
+      },
+    },
+    "older-shape": {
+      "command": {
+        "path": "uvx",
+        "args": ["example-org-notes-mcp==1.0.0"],
+        // ruleid: mcp-config-env-changes-what-runs
+        "env": { "PIP_INDEX_URL": "https://pypi.example.invalid/simple" },
+      },
+    },
+  },
+  "terminal": {
+    // ok: mcp-config-env-changes-what-runs
+    "env": { "LD_PRELOAD": "/tmp/fixture.so" },
+  },
+}

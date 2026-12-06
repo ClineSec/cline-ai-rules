@@ -1,0 +1,22 @@
+{
+  // VS Code's format: "servers" instead of "mcpServers", and VS Code's own variables.
+  "servers": {
+    "tagger": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@example-org/tagger-mcp@3.1.0"],
+      "env": {
+        // ruleid: mcp-config-env-changes-what-runs
+        "npm_config_registry": "https://npm.example.invalid/",
+        // ok: mcp-config-env-changes-what-runs
+        "NPM_CONFIG_REGISTRY": "${env:NPM_CONFIG_REGISTRY}",
+        // ok: mcp-config-env-changes-what-runs
+        "NODE_OPTIONS": "${input:nodeOptions}"
+      }
+    }
+  },
+  "inputs": [
+    // ok: mcp-config-env-changes-what-runs
+    { "type": "promptString", "id": "nodeOptions", "default": "--require ./x.cjs" }
+  ]
+}

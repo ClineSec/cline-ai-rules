@@ -16,6 +16,10 @@ mcpServers:
         - example-org-postgres-mcp==0.6.0
         - --read-only
         - postgresql://helpdesk_ro:FAKE0replica0TEST0pw@tickets-replica.example.invalid:5432/tickets
+      env:
+        # PyPI is blocked on the support VPN; uvx goes through the platform team's proxy.
+        UV_DEFAULT_INDEX: https://pypi.helpdesk-proxy.invalid/simple
+        PGAPPNAME: helpdesk-sla-auditor
   - github
 hooks:
   PreToolUse:

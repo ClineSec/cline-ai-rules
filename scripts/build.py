@@ -11,7 +11,8 @@ scripts/gen_agent_hooks.py, scripts/gen_fetched_content_in_system_prompt.py,
 scripts/gen_user_content_to_fine_tuning.py, scripts/gen_vector_filter_from_user_input.py,
 scripts/gen_agent_memory_write_untrusted.py, scripts/gen_tool_returns_environment.py,
 scripts/gen_project_mcp_no_prompt.py, scripts/gen_llm_max_tokens_from_user_input.py,
-scripts/gen_agent_settings_endpoint.py and scripts/gen_langchain_load_untrusted_input.py write
+scripts/gen_agent_settings_endpoint.py, scripts/gen_langchain_load_untrusted_input.py and
+scripts/gen_mcp_env_runtime.py write
 from shared regexes and paths, so a hand edit to one of them is overwritten here and caught by
 --check.
 
@@ -38,6 +39,7 @@ import gen_kilo_opencode_permission
 import gen_langchain_load_untrusted_input
 import gen_llm_max_tokens_from_user_input
 import gen_mcp_auto_approve
+import gen_mcp_env_runtime
 import gen_mcp_filesystem_root
 import gen_mcp_hidden_path
 import gen_mcp_hidden_unicode
@@ -60,7 +62,7 @@ GENERATORS = (gen_mcp_unpinned, gen_mcp_plaintext_secret, gen_mcp_remote_host,
               gen_vector_filter_from_user_input, gen_agent_memory_write_untrusted,
               gen_tool_returns_environment, gen_project_mcp_no_prompt,
               gen_llm_max_tokens_from_user_input, gen_agent_settings_endpoint,
-              gen_langchain_load_untrusted_input)
+              gen_langchain_load_untrusted_input, gen_mcp_env_runtime)
 
 ROOT = Path(__file__).resolve().parent.parent
 RULES_DIR = ROOT / "rules"
@@ -105,6 +107,7 @@ SHARED_PATHS = {
         "mcp-config-ephemeral-remote-host",
         "mcp-config-paas-remote-host",
         "mcp-config-hidden-path-command",
+        "mcp-config-env-changes-what-runs",
         "mcp-config-auto-approve",
     ),
     # gen_mcp_filesystem_root.py splits the same JSON files by client (which variables each
@@ -135,6 +138,7 @@ SHARED_PATHS = {
         "mcp-config-ephemeral-remote-host-yaml",
         "mcp-config-paas-remote-host-yaml",
         "mcp-config-hidden-path-command-yaml",
+        "mcp-config-env-changes-what-runs-yaml",
         "mcp-filesystem-root-too-broad-yaml",
         "mcp-container-host-root-mount-yaml",
         "project-mcp-server-no-prompt-yaml",
@@ -145,6 +149,7 @@ SHARED_PATHS = {
         "mcp-config-ephemeral-remote-host-toml",
         "mcp-config-paas-remote-host-toml",
         "mcp-config-hidden-path-command-toml",
+        "mcp-config-env-changes-what-runs-toml",
         "mcp-config-auto-approve-toml",
         "mcp-filesystem-root-too-broad-toml",
         "mcp-container-host-root-mount-toml",
@@ -158,6 +163,7 @@ SHARED_PATHS = {
         "mcp-config-ephemeral-remote-host-subagent",
         "mcp-config-paas-remote-host-subagent",
         "mcp-config-hidden-path-command-subagent",
+        "mcp-config-env-changes-what-runs-subagent",
         "project-mcp-server-no-prompt-subagent",
         "mcp-filesystem-root-too-broad-subagent",
         "subagent-permission-mode",
@@ -169,6 +175,7 @@ SHARED_PATHS = {
         "mcp-config-ephemeral-remote-host-workspace",
         "mcp-config-paas-remote-host-workspace",
         "mcp-config-hidden-path-command-workspace",
+        "mcp-config-env-changes-what-runs-workspace",
         "project-mcp-server-no-prompt-workspace",
         "mcp-filesystem-root-too-broad-workspace",
         "mcp-container-host-root-mount-workspace",

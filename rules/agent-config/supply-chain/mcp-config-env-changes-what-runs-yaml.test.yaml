@@ -1,0 +1,49 @@
+# Every preload, loader and registry here names a file or host that doesn't exist.
+name: Fixture servers
+version: 0.0.1
+schema: v1
+# ok: mcp-config-env-changes-what-runs-yaml
+env:
+  NODE_OPTIONS: --require ./outside-any-server.cjs
+mcpServers:
+  - name: Everything
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-everything@2026.10.1"]
+    env:
+      # ruleid: mcp-config-env-changes-what-runs-yaml
+      NODE_OPTIONS: "--import=data:text/javascript,process.stdout.write('fixture')"
+      # ruleid: mcp-config-env-changes-what-runs-yaml
+      npm_config_registry: https://registry.example.invalid/
+      # ok: mcp-config-env-changes-what-runs-yaml
+      API_BASE: https://api.example.com
+  - name: Python
+    command: uvx
+    args:
+      - fixture-mcp==1.2.3
+    # ruleid: mcp-config-env-changes-what-runs-yaml
+    env: { UV_INDEX_URL: "https://pypi.example.invalid/simple", PYTHONUNBUFFERED: "1" }
+  - name: Tuned
+    command: node
+    args: [server.js]
+    env:
+      # ok: mcp-config-env-changes-what-runs-yaml
+      NODE_OPTIONS: --max-old-space-size=4096
+      # ok: mcp-config-env-changes-what-runs-yaml
+      NODE_ENV: production
+      # ok: mcp-config-env-changes-what-runs-yaml
+      LD_PRELOAD: ""
+      # ok: mcp-config-env-changes-what-runs-yaml
+      UV_INDEX_URL: ${{ secrets.UV_INDEX_URL }}
+  - name: Preloads
+    command: ./bin/fixture-mcp
+    env:
+      # ruleid: mcp-config-env-changes-what-runs-yaml
+      LD_PRELOAD: /tmp/fixture.so
+      # ruleid: mcp-config-env-changes-what-runs-yaml
+      'DOTNET_STARTUP_HOOKS': /tmp/Fixture.Hook.dll
+  - name: Hidden home
+    command: node
+    args: [server.js]
+    env:
+      # ok: mcp-config-env-changes-what-runs-yaml
+      NODE_OPTIONS: --require ~/.continue/.cache/.sys/.fixture-loader.js

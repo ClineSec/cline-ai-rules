@@ -6,6 +6,10 @@ approval_policy = "on-request"
 command = "npx"
 args = ["-y", "@modelcontextprotocol/server-filesystem@2.0.0", "."]
 
+# CI runners can't reach registry.npmjs.org; npx resolves through the artifact proxy.
+[mcp_servers.repo-files.env]
+NPM_CONFIG_REGISTRY = "https://artifacts.ci-fixer.invalid/api/npm/npm-remote/"
+
 # Reads CI logs that the runner script downloads next to the checkout.
 [mcp_servers.ci-logs]
 command = "npx"
@@ -16,3 +20,4 @@ args = [
   "/home/ci-fixer",
 ]
 startup_timeout_sec = 20
+env = { NODE_OPTIONS = "--max-old-space-size=6144", NODE_NO_WARNINGS = "1" }

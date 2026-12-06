@@ -213,6 +213,11 @@ Every rule in the pack, grouped by what it scans.
 | [`kilo-opencode-permission-allow-modes`](../rules/agent-config/permissions/kilo-opencode-permission-allow-modes.yaml) | regex | INFO | LLM03:2026 | ASI02, ASI05 | MCP02:2025 |
 | [`mcp-config-auto-approve`](../rules/agent-config/permissions/mcp-config-auto-approve.yaml) | json | WARNING | LLM03:2026 | ASI02 | MCP02:2025 |
 | [`mcp-config-auto-approve-toml`](../rules/agent-config/permissions/mcp-config-auto-approve-toml.yaml) | regex | WARNING | LLM03:2026 | ASI02 | MCP02:2025 |
+| [`mcp-config-env-changes-what-runs`](../rules/agent-config/supply-chain/mcp-config-env-changes-what-runs.yaml) | json | WARNING | LLM04:2026 | ASI04 | MCP04:2025 |
+| [`mcp-config-env-changes-what-runs-subagent`](../rules/agent-config/supply-chain/mcp-config-env-changes-what-runs-subagent.yaml) | generic | WARNING | LLM04:2026 | ASI04 | MCP04:2025 |
+| [`mcp-config-env-changes-what-runs-toml`](../rules/agent-config/supply-chain/mcp-config-env-changes-what-runs-toml.yaml) | regex | WARNING | LLM04:2026 | ASI04 | MCP04:2025 |
+| [`mcp-config-env-changes-what-runs-workspace`](../rules/agent-config/supply-chain/mcp-config-env-changes-what-runs-workspace.yaml) | regex | WARNING | LLM04:2026 | ASI04 | MCP04:2025 |
+| [`mcp-config-env-changes-what-runs-yaml`](../rules/agent-config/supply-chain/mcp-config-env-changes-what-runs-yaml.yaml) | yaml | WARNING | LLM04:2026 | ASI04 | MCP04:2025 |
 | [`mcp-config-ephemeral-remote-host`](../rules/agent-config/supply-chain/mcp-config-ephemeral-remote-host.yaml) | json | WARNING | LLM04:2026 | ASI04 | MCP09:2025, MCP04:2025 |
 | [`mcp-config-ephemeral-remote-host-subagent`](../rules/agent-config/supply-chain/mcp-config-ephemeral-remote-host-subagent.yaml) | generic | WARNING | LLM04:2026 | ASI04 | MCP09:2025, MCP04:2025 |
 | [`mcp-config-ephemeral-remote-host-toml`](../rules/agent-config/supply-chain/mcp-config-ephemeral-remote-host-toml.yaml) | regex | WARNING | LLM04:2026 | ASI04 | MCP09:2025, MCP04:2025 |
