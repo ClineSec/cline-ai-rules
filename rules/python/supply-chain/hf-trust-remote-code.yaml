@@ -6,7 +6,10 @@ rules:
       `trust_remote_code=True` runs Python shipped inside the model or dataset repository at
       load time. Anyone who can push to that repository, or swap it before you pin it, gets
       code execution in this process. Prefer architectures supported natively by the library.
-      If remote code is unavoidable, pin `revision=` to a reviewed commit SHA.
+      If remote code is unavoidable, pin `revision=` to a reviewed commit SHA. When
+      `code_revision=` is set, transformers fetches the code from it instead of `revision=`, so
+      pin it to a reviewed commit SHA too, or drop it; never pass a branch, a tag, or a value a
+      caller supplies.
     pattern-either:
       # No revision pin at all.
       - patterns:
@@ -22,16 +25,71 @@ rules:
               metavariable: $REV
               regex: ^(?![0-9a-fA-F]{40}$)
       # The same two checks on a dict literal of load options passed as **kwargs. The finding
-      # sits on the dict. (dict(trust_remote_code=True, ...) is a call and matches above.)
+      # sits on the dict. (dict(trust_remote_code=True, ...) is a call and matches above.) A
+      # dict nested in a call that already has trust_remote_code=True is left to the call's
+      # checks, so one problem gives one finding.
       - patterns:
           - pattern: '{..., "trust_remote_code": True, ...}'
           - pattern-not: '{..., "revision": $REV, ...}'
+          - pattern-not-inside: $OUTER(..., trust_remote_code=True, ...)
       - patterns:
           - pattern: '{..., "trust_remote_code": True, ...}'
           - pattern: '{..., "revision": "$REV", ...}'
           - metavariable-regex:
               metavariable: $REV
               regex: ^(?![0-9a-fA-F]{40}$)
+          - pattern-not-inside: $OUTER(..., trust_remote_code=True, ...)
+      # code_revision, when given, is where the remote code comes from (transformers
+      # get_class_from_dynamic_module), so a pinned revision= does not pin the code. Flag a
+      # code_revision string that is not a full SHA, and one that is not a literal at all: a
+      # parameter, request value, or attribute (vLLM GHSA-h3rc-6mm3-gc2m). None means "use
+      # revision" and is left to the checks above, and so is code_revision given the same
+      # expression as revision, which loads exactly what leaving it out would.
+      - patterns:
+          - pattern: $FN(..., trust_remote_code=True, ...)
+          - pattern: $FN(..., code_revision="$CODEREV", ...)
+          - metavariable-regex:
+              metavariable: $CODEREV
+              regex: ^(?![0-9a-fA-F]{40}$)
+      - patterns:
+          - pattern: $FN(..., trust_remote_code=True, ...)
+          - pattern: $FN(..., code_revision=$CODEREV, ...)
+          - pattern-not: $FN(..., code_revision="...", ...)
+          - pattern-not: $FN(..., code_revision=None, ...)
+          - pattern-not: $FN(..., revision=$SAME, ..., code_revision=$SAME, ...)
+          - pattern-not: $FN(..., code_revision=$SAME, ..., revision=$SAME, ...)
+      # The same, with code_revision inside a dict of load options given as a keyword argument
+      # of the same call: transformers pipeline(model_kwargs=...) and sentence-transformers
+      # (model_kwargs, config_kwargs, processor_kwargs) pass it on to the Auto classes.
+      - patterns:
+          - pattern: $FN(..., trust_remote_code=True, ...)
+          - pattern: '$FN(..., $KW={..., "code_revision": "$CODEREV", ...}, ...)'
+          - metavariable-regex:
+              metavariable: $CODEREV
+              regex: ^(?![0-9a-fA-F]{40}$)
+      - patterns:
+          - pattern: $FN(..., trust_remote_code=True, ...)
+          - pattern: '$FN(..., $KW={..., "code_revision": $CODEREV, ...}, ...)'
+          - pattern-not: '$FN(..., $KW={..., "code_revision": "...", ...}, ...)'
+          - pattern-not: '$FN(..., $KW={..., "code_revision": None, ...}, ...)'
+          - pattern-not: '$FN(..., revision=$SAME, ..., $KW={..., "code_revision": $SAME, ...}, ...)'
+          - pattern-not: '$FN(..., $KW={..., "code_revision": $SAME, ...}, ..., revision=$SAME, ...)'
+      # The same in a **kwargs dict literal.
+      - patterns:
+          - pattern: '{..., "trust_remote_code": True, ...}'
+          - pattern: '{..., "code_revision": "$CODEREV", ...}'
+          - metavariable-regex:
+              metavariable: $CODEREV
+              regex: ^(?![0-9a-fA-F]{40}$)
+          - pattern-not-inside: $OUTER(..., trust_remote_code=True, ...)
+      - patterns:
+          - pattern: '{..., "trust_remote_code": True, ...}'
+          - pattern: '{..., "code_revision": $CODEREV, ...}'
+          - pattern-not: '{..., "code_revision": "...", ...}'
+          - pattern-not: '{..., "code_revision": None, ...}'
+          - pattern-not: '{..., "revision": $SAME, ..., "code_revision": $SAME, ...}'
+          - pattern-not: '{..., "code_revision": $SAME, ..., "revision": $SAME, ...}'
+          - pattern-not-inside: $OUTER(..., trust_remote_code=True, ...)
     metadata:
       category: security
       subcategory: [audit]
@@ -53,5 +111,7 @@ rules:
       technology: [huggingface, transformers, datasets]
       references:
         - https://huggingface.co/docs/transformers/en/models#custom-models
+        - https://github.com/huggingface/transformers/blob/v5.26.0/src/transformers/dynamic_module_utils.py
+        - https://github.com/vllm-project/vllm/security/advisories/GHSA-h3rc-6mm3-gc2m
         - https://github.com/GenAI-Security-Project/GenAI-LLM-Top10/blob/main/2026/final/LLM04_SupplyChain.md
         - https://cwe.mitre.org/data/definitions/494.html

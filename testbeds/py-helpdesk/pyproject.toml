@@ -12,6 +12,7 @@ dependencies = [
     "mcp>=2.3",
     "litellm>=1.80",
     "transformers>=4.57",
+    "sentence-transformers>=5.1",
     "datasets>=4.0",
     "huggingface-hub>=1.0",
     "joblib>=1.5",

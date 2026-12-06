@@ -30,6 +30,22 @@ findings:
       Remote code from a moving branch, in a dict of load options passed as **kwargs (the
       finding sits on the dict's first line). The SHA-pinned loads above it and the "control"
       arm, pinned through a constant, must stay quiet.
+  - rule: hf-trust-remote-code
+    file: helpdesk/router.py
+    line_contains: "_vision_processor = partial("
+    note: >-
+      A partial-bound AutoProcessor loader whose revision= is pinned but whose code_revision=
+      comes from the environment with a "main" default, so the processor code tracks a branch.
+      The model load below it pins code_revision= to a reviewed commit constant and must stay
+      quiet.
+  - rule: hf-trust-remote-code
+    file: helpdesk/duplicate_tickets.py
+    line_contains: "embedder = SentenceTransformer("
+    note: >-
+      A sentence-transformers embedder with its weights pinned by revision=, but its pooling code
+      taken from model_kwargs["code_revision"], a settings field that defaults to the "main"
+      branch. load_tenant_embedder below passes the same audited commit to both and must stay
+      quiet.
   - rule: hf-allow-all-kernels
     file: helpdesk/reply_drafter.py
     line_contains: "options.update(attn_implementation=FAST_ATTENTION, allow_all_kernels=True)"
