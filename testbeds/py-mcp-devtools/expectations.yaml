@@ -434,3 +434,35 @@ findings:
       can have the agent run commands on the on-call box. Reported once, as an ERROR, not also
       by the INFO rule. deploy/agent-space-start.sh (same flags, FAST_AGENT_SERVE_OAUTH=hf
       exported) and deploy/agent-entrypoint.sh (a container entrypoint) stay quiet.
+  - rule: mcp-tool-arg-to-path
+    file: devtools/tools/files.py
+    line_contains: 'lines = target.read_text(encoding="utf-8", errors="replace").splitlines()'
+    note: >-
+      read_file joins the path onto the checkout root through a helper that only strips a
+      leading "/", so "../../home/deploy/.ssh/id_ed25519" still leaves the checkout.
+      list_folder next to it goes through _resolve_in_checkout (resolve, then relative_to) and
+      stays quiet in both modes.
+  - rule: mcp-tool-arg-to-path
+    file: devtools/tools/files.py
+    line_contains: 'with open(settings.repo_root / path, "rb") as fh:'
+    note: >-
+      count_lines opens the path joined onto the checkout root. The _shown call before it
+      resolves the path and calls relative_to, but only to pick what the audit log shows: its
+      except falls back to the absolute path, so nothing outside the checkout is refused.
+  - rule: mcp-tool-arg-to-path
+    file: devtools/tools/files.py
+    line_contains: 'with open(full, encoding="utf-8") as fh:'
+    requires: taint-intrafile
+    note: >-
+      read_ignore_patterns hands its path to _pattern_lines, which joins it onto the checkout
+      root, normalizes it with abspath, and opens it: "../../etc/passwd" or an absolute path
+      reads any file. The startswith("#") in the helper skips comment lines; it is not a
+      containment check.
+  - rule: mcp-tool-arg-to-path
+    file: contrib/locale_server.py
+    line_contains: 'return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}'
+    requires: taint-intrafile
+    note: >-
+      The lang argument of lookup_message and list_missing becomes a catalog file name in the
+      _catalog helper, so "../../srv/devtools/settings" reads any .json file the server can.
+      notes_server.py's _path helper slugifies the title with re.sub first and stays quiet.

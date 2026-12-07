@@ -397,7 +397,8 @@ SHARED_REGEX = {
 # differently: {"rule-id": ("pattern-either", 0, "patterns"), "other-id": ("patterns",)}.
 SHARED_BLOCKS = {
     "MCP tool sources (Python)": (
-        ("mcp-tool-arg-to-shell", "mcp-tool-arg-option-injection", "mcp-tool-arg-to-sql"),
+        ("mcp-tool-arg-to-shell", "mcp-tool-arg-option-injection", "mcp-tool-arg-to-sql",
+         "mcp-tool-arg-to-path"),
         "pattern-sources", None, None),
     "agent tool sources (Python)": (
         ("agent-tool-arg-to-shell", "agent-tool-arg-option-injection", "agent-tool-arg-to-sql"),

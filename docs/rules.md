@@ -126,6 +126,7 @@ Every rule in the pack, grouped by what it scans.
 | [`mcp-tool-arg-option-injection`](../rules/python/injection/mcp-tool-arg-option-injection.yaml) | python | WARNING | LLM10:2026 | ASI02, ASI05 | MCP05:2025 |
 | [`mcp-tool-arg-option-injection-go`](../rules/go/injection/mcp-tool-arg-option-injection-go.yaml) | go | WARNING | LLM10:2026 | ASI02, ASI05 | MCP05:2025 |
 | [`mcp-tool-arg-option-injection-ts`](../rules/typescript/injection/mcp-tool-arg-option-injection-ts.yaml) | typescript, javascript | WARNING | LLM10:2026 | ASI02, ASI05 | MCP05:2025 |
+| [`mcp-tool-arg-to-path`](../rules/python/injection/mcp-tool-arg-to-path.yaml) | python | WARNING | LLM10:2026 | ASI02 | MCP02:2025 |
 | [`mcp-tool-arg-to-shell`](../rules/python/injection/mcp-tool-arg-to-shell.yaml) | python | ERROR | LLM10:2026 | ASI05, ASI02 | MCP05:2025 |
 | [`mcp-tool-arg-to-shell-go`](../rules/go/injection/mcp-tool-arg-to-shell-go.yaml) | go | ERROR | LLM10:2026 | ASI05, ASI02 | MCP05:2025 |
 | [`mcp-tool-arg-to-shell-ts`](../rules/typescript/injection/mcp-tool-arg-to-shell-ts.yaml) | typescript, javascript | ERROR | LLM10:2026 | ASI05, ASI02 | MCP05:2025 |

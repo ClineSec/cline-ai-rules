@@ -1,0 +1,827 @@
+rules:
+  - id: mcp-tool-arg-to-path
+    # Sources: the MCP tool sources shared with mcp-tool-arg-to-shell,
+    # mcp-tool-arg-option-injection, and mcp-tool-arg-to-sql (build.py SHARED_BLOCKS "MCP tool
+    # sources (Python)"): edit them together. They cover MCP Python SDK v2.3.0 and v1.30.0,
+    # fastmcp 4.1.3 / 3.4.11, and Claude Agent SDK 0.2.172 tools, resource templates, and
+    # prompts. Sinks and path behavior: CPython 3.13 open, io, os, os.path, shutil, and pathlib
+    # (Path / "/abs" and Path(root, "/abs") and os.path.join(root, "/abs") all drop root);
+    # aiofiles 25.1.0 aiofiles.open(file, ...); anyio 4.15.1 open_file(file, ...). Advisory
+    # shapes: GHSA-r57g-mc79-8hj2 (djust, absolute path to open()) and GHSA-vvr2-h2jp-838m
+    # (code-graph-rag, Path(root) / file_path to open()); both fixed. Not seen: a tool
+    # dispatched through a handler table (`await handler(**arguments)`, code-graph-rag's
+    # shape), which the shared sources don't recognize.
+    languages: [python]
+    severity: WARNING
+    message: >-
+      An MCP tool argument, resource-template parameter, or prompt argument is used as a file
+      path (opened, written, listed, moved, or deleted) without a check that it stays inside
+      the directory the tool serves. The client fills every one of them, and clients let the
+      model choose them, so a prompt injection in anything the model has read can ask for
+      `../../.env`, `~/.ssh/id_rsa`, or `/etc/passwd`. Joining onto a root doesn't help:
+      `os.path.join(root, p)`, `Path(root) / p`, and `Path(root, p)` all discard the root when
+      `p` is absolute, and `".." in p` lets absolute paths through. Keep the tool, and check
+      the path: resolve it (`os.path.realpath()` or `Path.resolve()`) and reject it unless it
+      is inside the root (`startswith(root + os.sep)`, `is_relative_to(root)`,
+      `relative_to(root)`), or reduce it to a file name with `os.path.basename()` or
+      `Path(p).name`.
+    mode: taint
+    pattern-sources:
+      # A tool function's parameters, and since 2026-10-25 a resource template's URI parameters
+      # and a prompt's arguments: the client fills all three, and clients let the model fill
+      # them. Parameters typed int, float, bool, Literal[...] (or an alias of one assigned
+      # earlier in the file), a Context, or a string constrained by an anchored pattern
+      # (Field(pattern=r"^...$")) are skipped: the SDKs
+      # validate tool, template, and prompt arguments against the annotation with pydantic
+      # before the call, so they can't carry injected text.
+      - patterns:
+          - pattern-either:
+              # MCPServer (v2), FastMCP (v1), fastmcp, and any @<server>.tool registration,
+              # bare or called; @<server>.resource("x://{name}") templates (a resource
+              # function's parameters are its URI template's variables: a static URI takes
+              # none) and @<server>.prompt prompts; the v1 low-level Server's
+              # @server.call_tool() handler(name, arguments), @server.read_resource()
+              # handler(uri), and @server.get_prompt() handler(name, arguments); fastmcp's
+              # standalone decorators (from fastmcp.tools import tool, fastmcp.resources
+              # resource, fastmcp.prompts prompt); the Claude Agent SDK's in-process MCP tool,
+              # @tool(name, description, schema).
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          @$DEC(...)
+                          def $F(...): ...
+                      - pattern-inside: |
+                          @$DEC
+                          def $F(...): ...
+                  - metavariable-pattern:
+                      metavariable: $DEC
+                      patterns:
+                        - pattern-either:
+                            - pattern: $S.tool
+                            - pattern: $S.call_tool
+                            - pattern: $S.resource
+                            - pattern: $S.prompt
+                            - pattern: $S.read_resource
+                            - pattern: $S.get_prompt
+                            - pattern: fastmcp.tools.tool
+                            - pattern: fastmcp.resources.resource
+                            - pattern: fastmcp.prompts.prompt
+                            - pattern: claude_agent_sdk.tool
+                        # LangChain's and CrewAI's @tool resolve to <module>.tool too: agent
+                        # tools, covered by agent-tool-arg-to-shell.
+                        - pattern-not: langchain_core.tools.tool
+                        - pattern-not: langchain.tools.tool
+                        - pattern-not: langchain.agents.tool
+                        - pattern-not: crewai.tools.tool
+                        # Dagster's @resource builds a pipeline resource from run config.
+                        - pattern-not: dagster.resource
+              # A plain function registered by name later in the file: mcp.add_tool(fn),
+              # mcp.add_prompt(fn), or the same with Tool / Prompt / ResourceTemplate
+              # .from_function(fn, ...) (add_tool, add_prompt, add_template). The regex covers
+              # the def (decorators, signature, and indented body) and looks ahead for the
+              # registration; its F group must name the def below. A statement region from
+              # each def to a later registration took 50 s per region on a 4,000-function
+              # file (OpenGrep 1.30.2); the regex scans the rest of the file once per def.
+              - pattern-regex: >-
+                  (?m)^(?<IND>[ \t]*+)(?:@[^\n]*+\n\k<IND>)*+(?:async[ \t]++)?def[ \t]++(?<F>\w++)\b[^\n]*+(?:\n(?:\k<IND>[ \t)\]][^\n]*+|[ \t]*+(?:\#[^\n]*+)?(?=\n|\z)))*+(?=(?:[^.]++|\.(?!add_(?:tool|prompt|template)\(\s*+(?:[\w.]+\.from_function\(\s*+)?\k<F>\b))*+\.add_)
+          # pydantic-ai's @agent.tool takes a RunContext first: an agent tool, covered by
+          # agent-tool-arg-to-shell.
+          - pattern-not-inside: |
+              def $F($CTX: pydantic_ai.RunContext, ...): ...
+          - pattern-not-inside: |
+              def $F($CTX: pydantic_ai.RunContext[...], ...): ...
+          - pattern-either:
+              - patterns:
+                  - pattern: |
+                      def $F(..., $P, ...): ...
+                  - pattern-not: |
+                      def $F(..., $P: $TYPE, ...): ...
+                  - pattern-not: |
+                      def $F(..., $P: $TYPE = $DEFAULT, ...): ...
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          def $F(..., $P: $TYPE, ...): ...
+                      - pattern: |
+                          def $F(..., $P: $TYPE = $DEFAULT, ...): ...
+                  - metavariable-regex:
+                      metavariable: $TYPE
+                      regex: ^(?!(?:typing\.)?(?:Annotated\[\s*)?(?:int|float|bool|(?:typing\.)?Literal\[|[\w.]*Context\b)|.*\bpattern\s*=\s*r?["']\^.*\$["'])
+                  # A Literal alias assigned earlier in the block (Service = Literal["web", "db"],
+                  # or Service: TypeAlias = ...) is as safe as the Literal written inline.
+                  - pattern-not-inside: |
+                      $TYPE = typing.Literal[...]
+                      ...
+                  - pattern-not-inside: |
+                      $TYPE: $ALIAS_KIND = typing.Literal[...]
+                      ...
+                  - pattern-not-inside: |
+                      $TYPE = typing_extensions.Literal[...]
+                      ...
+                  - pattern-not-inside: |
+                      $TYPE: $ALIAS_KIND = typing_extensions.Literal[...]
+                      ...
+          - focus-metavariable: $P
+      # v2 low-level Server: on_call_tool(ctx, params), on_read_resource(ctx, params), and
+      # on_get_prompt(ctx, params), where params.arguments is the client's argument dict and
+      # params.uri the URI it asked for. Recognized by the params annotation or by the
+      # Server(...) keyword that registers the handler later in the file (a regex over the
+      # def, as above, tried only on defs with exactly two parameters and no defaults).
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  def $H(..., $P: mcp.types.CallToolRequestParams, ...): ...
+              - pattern: |
+                  def $H(..., $P: CallToolRequestParams, ...): ...
+              - pattern: |
+                  def $H(..., $P: mcp.types.ReadResourceRequestParams, ...): ...
+              - pattern: |
+                  def $H(..., $P: ReadResourceRequestParams, ...): ...
+              - pattern: |
+                  def $H(..., $P: mcp.types.GetPromptRequestParams, ...): ...
+              - pattern: |
+                  def $H(..., $P: GetPromptRequestParams, ...): ...
+              - patterns:
+                  - pattern-regex: >-
+                      (?m)^(?<IND>[ \t]*+)(?:@[^\n]*+\n\k<IND>)*+(?:async[ \t]++)?def[ \t]++(?<H>\w++)[ \t]*+\([^,()=]*+,[^,()=]*+(?:,\s*+)?\)[^\n]*+(?:\n(?:\k<IND>[ \t)\]][^\n]*+|[ \t]*+(?:\#[^\n]*+)?(?=\n|\z)))*+(?=(?:[^o]++|o(?!n_(?:call_tool|read_resource|get_prompt)\s*+=\s*+\k<H>\b))*+on_)
+                  - pattern: |
+                      def $H($CTX, $P): ...
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      # A containment check on a normalized path: the path is assigned from
+      # os.path.realpath / abspath / normpath or Path.resolve() and then checked with
+      # startswith, is_relative_to, commonpath, or `root in path.parents` (relative_to is
+      # below). abspath and normpath collapse ".." as realpath does; only a symlink planted
+      # inside the root gets past them, so they count. A check on the path as given
+      # (`p.startswith(root)`, `Path(p).is_relative_to(root)`) is lexical: "root/../.."
+      # passes it, so it doesn't count.
+      # Known false positive, accepted (Chris, 2026-12-07): a check that comes after another
+      # operand of an `or` / `and` condition (`if not os.path.isfile(full) or not
+      # full.startswith(root + os.sep): raise`, the second check in `if not
+      # (a.is_relative_to(base) and b.is_relative_to(base))`) doesn't count, so a tool whose
+      # only check sits there is reported. OpenGrep 1.30.2 evaluates the second operand as a
+      # branch, so a by-side-effect sanitizer there clears the path on one way through the
+      # condition only. Clearing later uses of the checked name instead also cleared a name
+      # reassigned after the check (`base = os.path.join(base, name)`), which must stay
+      # reported. Put the containment check in an `if` of its own. The fixture marks these
+      # cases `todook`.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X.startswith(...)
+              - pattern: str($X).startswith(...)
+              - pattern: $X.is_relative_to(...)
+              - pattern: os.path.commonpath([$X, ...])
+              - pattern: os.path.commonpath([..., $X])
+              - pattern: $ROOT in $X.parents
+              - pattern: $ROOT not in $X.parents
+          - pattern-either:
+              - pattern-inside: |
+                  $X = os.path.realpath(...)
+                  ...
+              - pattern-inside: |
+                  $X = os.path.abspath(...)
+                  ...
+              - pattern-inside: |
+                  $X = os.path.normpath(...)
+                  ...
+              - pattern-inside: |
+                  $X = $E.resolve(...)
+                  ...
+          - focus-metavariable: $X
+      # The same check written inline on the argument:
+      # `if not os.path.realpath(os.path.join(root, p)).startswith(...)`, or
+      # `(root / p).resolve().is_relative_to(root)`. A later open(p) opens the file that was
+      # checked.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: os.path.$NORM($Y, ...).startswith(...)
+              - pattern: os.path.commonpath([..., os.path.$NORM($Y, ...), ...])
+          - metavariable-regex:
+              metavariable: $NORM
+              regex: ^(?:realpath|abspath|normpath)$
+          - metavariable-regex:
+              metavariable: $Y
+              regex: ^(?!os\.path\.join\()
+          - focus-metavariable: $Y
+      # The joined form gets its own sanitizer, and the one above skips it: two sanitizer
+      # matches on the same range keep only one focus, and the join itself isn't a variable
+      # that later code reads.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: os.path.$NORM(os.path.join($R, $Y), ...).startswith(...)
+              - pattern: os.path.commonpath([..., os.path.$NORM(os.path.join($R, $Y), ...), ...])
+          - metavariable-regex:
+              metavariable: $NORM
+              regex: ^(?:realpath|abspath|normpath)$
+          - focus-metavariable: $Y
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: pathlib.Path($Y).resolve(...).is_relative_to(...)
+              - pattern: pathlib.Path($R, $Y).resolve(...).is_relative_to(...)
+              - pattern: ($R / $Y).resolve(...).is_relative_to(...)
+          - focus-metavariable: $Y
+      # relative_to() on a resolved path raises ValueError when the path is outside the root,
+      # so the call is the check: outside any try, or in a try whose except raises or returns.
+      # An except that carries on (`shown = full`) means the call only shaped a display path.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $X.relative_to(...)
+                  - pattern-inside: |
+                      $X = $E.resolve(...)
+                      ...
+                  - focus-metavariable: $X
+              - patterns:
+                  - pattern-either:
+                      - pattern: pathlib.Path($Y).resolve(...).relative_to(...)
+                      - pattern: pathlib.Path($R, $Y).resolve(...).relative_to(...)
+                      - pattern: ($R / $Y).resolve(...).relative_to(...)
+                  - focus-metavariable: $Y
+          - pattern-not-inside: |
+              try:
+                  ...
+              except ...:
+                  ...
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $X.relative_to(...)
+                  - pattern-inside: |
+                      $X = $E.resolve(...)
+                      ...
+                  - focus-metavariable: $X
+              - patterns:
+                  - pattern-either:
+                      - pattern: pathlib.Path($Y).resolve(...).relative_to(...)
+                      - pattern: pathlib.Path($R, $Y).resolve(...).relative_to(...)
+                      - pattern: ($R / $Y).resolve(...).relative_to(...)
+                  - focus-metavariable: $Y
+          - pattern-either:
+              - pattern-inside: |
+                  try:
+                      ...
+                  except ...:
+                      ...
+                      raise
+              - pattern-inside: |
+                  try:
+                      ...
+                  except ...:
+                      ...
+                      raise $EXC
+              - pattern-inside: |
+                  try:
+                      ...
+                  except ...:
+                      ...
+                      raise $EXC from $CAUSE
+              - pattern-inside: |
+                  try:
+                      ...
+                  except ...:
+                      ...
+                      return ...
+      # Both halves of a blocklist in one test: no ".." anywhere and not absolute. A path that
+      # passes both stays under the root it is joined to. Either half alone is no guard.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: '".." in $X or os.path.isabs($X)'
+              - pattern: 'os.path.isabs($X) or ".." in $X'
+              - pattern: '".." in $X or $X.startswith("/")'
+              - pattern: '$X.startswith("/") or ".." in $X'
+          - focus-metavariable: $X
+      # An allowlist before use: membership in a constant collection, or a full-string regex
+      # whose pattern admits neither "/" nor an unescaped "." (so no "..").
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $ALLOWED
+              - pattern: $X not in $ALLOWED
+          - metavariable-regex:
+              metavariable: $ALLOWED
+              regex: ^(?:\w+\.)*[A-Z][A-Z0-9_]*$
+          - focus-metavariable: $X
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: re.fullmatch($PAT, $X, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: re.match($PAT, $X, ...)
+                      - pattern: re.search($PAT, $X, ...)
+                  - metavariable-regex:
+                      metavariable: $PAT
+                      regex: ^[rRbB]*["'].*(?:\$|\\Z)["']$
+          - metavariable-regex:
+              metavariable: $PAT
+              regex: ^[rRbB]*["'](?:[^"'/.\\]|\\[^SWD])*["']$
+          - focus-metavariable: $X
+      # Reduced to one file name, or mapped through a constant table.
+      - exact: true
+        pattern-either:
+          - pattern: os.path.basename(...)
+          - pattern: werkzeug.utils.secure_filename(...)
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: pathlib.Path(...).$PART
+              - pattern: pathlib.PurePath(...).$PART
+              - pattern: pathlib.PurePosixPath(...).$PART
+              - pattern: ($A / $B).$PART
+          - metavariable-regex:
+              metavariable: $PART
+              regex: ^(?:name|stem)$
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $TABLE[$KEY]
+              - pattern: $TABLE.get($KEY, ...)
+          - metavariable-regex:
+              metavariable: $TABLE
+              regex: ^(?:\w+\.)*[A-Z][A-Z0-9_]*$
+      # A slug: re.sub that replaces every run of characters outside a class with neither "/"
+      # nor "." in it (`re.sub(r"[^a-z0-9]+", "-", title)`).
+      - exact: true
+        patterns:
+          - pattern: re.sub($PAT, $REPL, ...)
+          - metavariable-regex:
+              metavariable: $PAT
+              regex: ^[rR]?["']\[\^[^\]/.]*\][+*]?["']$
+          - metavariable-regex:
+              metavariable: $REPL
+              regex: ^[rR]?["'][^"'/.]*["']$
+      # A helper defined earlier in the file (or an earlier method of the same class) that
+      # checks containment: `_inside(p)`, `self._safe(p)`, or a validator that raises and
+      # returns nothing (`ensure_inside_root(p)`, then `open(...)` on p). The check must be on
+      # the normalized path (a name assigned from realpath / abspath / normpath / resolve(), or
+      # the normalize call itself) and must decide something: an `if` whose body raises or
+      # returns, the helper's return value (the verdict itself, or a ternary whose other side
+      # is None or False), or relative_to(), which raises by itself unless an except carries
+      # on. A startswith on another value (a MIME type, a line read from the file), or one
+      # that only picks what a log line shows (`"~" + p[n:] if p.startswith(home) else p`,
+      # an except that falls back to the absolute path), is no guard. Default mode can't look into the helper, so its
+      # arguments are cleared by side effect: the call's result is clean, and so is the
+      # argument afterwards. A whole-call sanitizer here would hide the argument: when a
+      # sanitizer matches the call, OpenGrep 1.30.2 checks no sanitizer inside it.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $H(..., $X, ...)
+              - pattern: $H(..., $K=$X, ...)
+              - pattern: self.$H(..., $X, ...)
+              - pattern: self.$H(..., $K=$X, ...)
+              - pattern: cls.$H(..., $X, ...)
+              - pattern: cls.$H(..., $K=$X, ...)
+          - pattern-either:
+              # The normalized path is assigned to a name, and a check on that name decides
+              # a raise or a return.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          def $H(...):
+                              ...
+                              $V = $N
+                              ...
+                              if $COND:
+                                  ...
+                                  raise $EXC
+                              ...
+                          ...
+                      - pattern-inside: |
+                          def $H(...):
+                              ...
+                              $V = $N
+                              ...
+                              if $COND:
+                                  ...
+                                  raise $EXC from $CAUSE
+                              ...
+                          ...
+                      - pattern-inside: |
+                          def $H(...):
+                              ...
+                              $V = $N
+                              ...
+                              if $COND:
+                                  ...
+                                  return ...
+                              ...
+                          ...
+                      - pattern-inside: |
+                          def $H(...):
+                              ...
+                              $V = $N
+                              ...
+                              return $COND
+                          ...
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  def $H(...):
+                                      ...
+                                      $V = $N
+                                      ...
+                                      return $A if $COND else $RV
+                                  ...
+                              - pattern-inside: |
+                                  def $H(...):
+                                      ...
+                                      $V = $N
+                                      ...
+                                      return $RV if $COND else $A
+                                  ...
+                          - metavariable-regex:
+                              metavariable: $RV
+                              regex: ^(?:None|False)$
+                  - metavariable-pattern:
+                      metavariable: $N
+                      pattern-either:
+                        - pattern: os.path.realpath(...)
+                        - pattern: os.path.abspath(...)
+                        - pattern: os.path.normpath(...)
+                        - pattern: $E.resolve(...)
+                  # A check inside a ternary only picks a value (a display path); the
+                  # ternary that returns None or False is matched above, on its condition.
+                  - metavariable-pattern:
+                      metavariable: $COND
+                      patterns:
+                        - pattern-either:
+                            - pattern: <... $V.startswith(...) ...>
+                            - pattern: <... str($V).startswith(...) ...>
+                            - pattern: <... $V.is_relative_to(...) ...>
+                            - pattern: <... os.path.commonpath([..., $V, ...]) ...>
+                            - pattern: <... $ROOT in $V.parents ...>
+                            - pattern: <... $ROOT not in $V.parents ...>
+                        - pattern-not-inside: $TA if $TC else $TB
+              # relative_to() on a resolved path (a name assigned from resolve(), or the
+              # resolve() call itself) raises ValueError when the path is outside, so the call
+              # is the check: outside any try, or in a try whose except raises or returns None,
+              # False, or nothing. An except that carries on (`shown = full`) or returns
+              # another value (`return str(full)`) means the call only shaped a display path.
+              - patterns:
+                  - pattern-either:
+                      - patterns:
+                          - pattern-inside: |
+                              def $H(...):
+                                  ...
+                                  <... $RX.relative_to(...) ...>
+                                  ...
+                              ...
+                          - pattern-not-inside: |
+                              def $H(...):
+                                  ...
+                                  try:
+                                      ...
+                                      <... $W.relative_to(...) ...>
+                                      ...
+                                  except ...:
+                                      ...
+                                  ...
+                              ...
+                      - pattern-inside: |
+                          def $H(...):
+                              ...
+                              try:
+                                  ...
+                                  <... $RX.relative_to(...) ...>
+                                  ...
+                              except ...:
+                                  ...
+                                  raise
+                              ...
+                          ...
+                      - pattern-inside: |
+                          def $H(...):
+                              ...
+                              try:
+                                  ...
+                                  <... $RX.relative_to(...) ...>
+                                  ...
+                              except ...:
+                                  ...
+                                  raise $EXC
+                              ...
+                          ...
+                      - pattern-inside: |
+                          def $H(...):
+                              ...
+                              try:
+                                  ...
+                                  <... $RX.relative_to(...) ...>
+                                  ...
+                              except ...:
+                                  ...
+                                  raise $EXC from $CAUSE
+                              ...
+                          ...
+                      - patterns:
+                          - pattern-inside: |
+                              def $H(...):
+                                  ...
+                                  try:
+                                      ...
+                                      <... $RX.relative_to(...) ...>
+                                      ...
+                                  except ...:
+                                      ...
+                                      return $RV
+                                  ...
+                              ...
+                          - metavariable-regex:
+                              metavariable: $RV
+                              regex: ^(?:None|False)$
+                      - pattern-inside: |
+                          def $H(...):
+                              ...
+                              try:
+                                  ...
+                                  <... $RX.relative_to(...) ...>
+                                  ...
+                              except ...:
+                                  ...
+                                  return
+                              ...
+                          ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          def $H(...):
+                              ...
+                              $RX = $E.resolve(...)
+                              ...
+                          ...
+                      # The resolve() call itself. (A metavariable condition on $RX inside this
+                      # branch never matches in OpenGrep 1.30.2: the branch doesn't bind $RX.)
+                      - pattern-inside: |
+                          def $H(...):
+                              ...
+                              <... $E.resolve(...).relative_to(...) ...>
+                              ...
+                          ...
+              # The check written on the normalize call itself, in one statement.
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          def $H(...):
+                              ...
+                              if $COND:
+                                  ...
+                                  raise $EXC
+                              ...
+                          ...
+                      - pattern-inside: |
+                          def $H(...):
+                              ...
+                              if $COND:
+                                  ...
+                                  raise $EXC from $CAUSE
+                              ...
+                          ...
+                      - pattern-inside: |
+                          def $H(...):
+                              ...
+                              if $COND:
+                                  ...
+                                  return ...
+                              ...
+                          ...
+                      - pattern-inside: |
+                          def $H(...):
+                              ...
+                              return $COND
+                          ...
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  def $H(...):
+                                      ...
+                                      return $A if $COND else $RV
+                                  ...
+                              - pattern-inside: |
+                                  def $H(...):
+                                      ...
+                                      return $RV if $COND else $A
+                                  ...
+                          - metavariable-regex:
+                              metavariable: $RV
+                              regex: ^(?:None|False)$
+                  - metavariable-pattern:
+                      metavariable: $COND
+                      patterns:
+                        - pattern-either:
+                            - pattern: <... os.path.realpath(...).startswith(...) ...>
+                            - pattern: <... os.path.abspath(...).startswith(...) ...>
+                            - pattern: <... os.path.normpath(...).startswith(...) ...>
+                            - pattern: <... os.path.commonpath([..., os.path.realpath(...), ...]) ...>
+                            - pattern: <... os.path.commonpath([..., os.path.abspath(...), ...]) ...>
+                            - pattern: <... os.path.commonpath([..., os.path.normpath(...), ...]) ...>
+                            - pattern: <... $E.resolve(...).is_relative_to(...) ...>
+                            - pattern: <... str($E.resolve(...)).startswith(...) ...>
+                        - pattern-not-inside: $TA if $TC else $TB
+          - focus-metavariable: $X
+      # A helper that reduces the path to a name (or a slug) and returns it: only its result
+      # is safe, not the argument it was given, so the whole call is the sanitizer. A helper
+      # that only joins is no guard.
+      - exact: true
+        patterns:
+          - pattern-either:
+              - pattern: $H(...)
+              - pattern: self.$H(...)
+              - pattern: cls.$H(...)
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      def $H(...):
+                          ...
+                          <... re.sub($PAT, $REPL, ...) ...>
+                          ...
+                      ...
+                  - metavariable-regex:
+                      metavariable: $PAT
+                      regex: ^[rR]?["']\[\^[^\]/.]*\][+*]?["']$
+                  - metavariable-regex:
+                      metavariable: $REPL
+                      regex: ^[rR]?["'][^"'/.]*["']$
+              - pattern-inside: |
+                  def $H(...):
+                      ...
+                      <... os.path.basename(...) ...>
+                      ...
+                  ...
+              - pattern-inside: |
+                  def $H(...):
+                      ...
+                      <... werkzeug.utils.secure_filename(...) ...>
+                      ...
+                  ...
+    pattern-propagators:
+      # OpenGrep 1.30.2 doesn't look inside a slice (`full.read_text()[offset:]`,
+      # `sorted(os.listdir(d))[:50]`): no sink inside one is checked. When the path was assigned
+      # to a name first, carry the assigned value's taint to a slice of a file read or listing
+      # on that name, and report the slice (the last sink). A path built inline inside the
+      # slice is still missed.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $V.$M(...)[$A:$B]
+                      - pattern: $V.$M(...)[$A:]
+                      - pattern: $V.$M(...)[:$B]
+                      - pattern: $V.$M(...).$N(...)[$A:$B]
+                      - pattern: $V.$M(...).$N(...)[$A:]
+                      - pattern: $V.$M(...).$N(...)[:$B]
+                      - pattern: $F($V.$M(...), ...)[$A:$B]
+                      - pattern: $F($V.$M(...), ...)[$A:]
+                      - pattern: $F($V.$M(...), ...)[:$B]
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(?:read_text|read_bytes|open|iterdir|glob|rglob)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: $OPEN($V, ...).$N(...)[$A:$B]
+                      - pattern: $OPEN($V, ...).$N(...)[$A:]
+                      - pattern: $OPEN($V, ...).$N(...)[:$B]
+                      - pattern: $OPEN($V, ...).$N(...).$O(...)[$A:$B]
+                      - pattern: $OPEN($V, ...).$N(...).$O(...)[$A:]
+                      - pattern: $OPEN($V, ...).$N(...).$O(...)[:$B]
+                  - metavariable-regex:
+                      metavariable: $OPEN
+                      regex: ^(?:open|io\.open)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: os.$L($V, ...)[$A:$B]
+                      - pattern: os.$L($V, ...)[$A:]
+                      - pattern: os.$L($V, ...)[:$B]
+                      - pattern: $F(os.$L($V, ...), ...)[$A:$B]
+                      - pattern: $F(os.$L($V, ...), ...)[$A:]
+                      - pattern: $F(os.$L($V, ...), ...)[:$B]
+                  - metavariable-regex:
+                      metavariable: $L
+                      regex: ^(?:listdir|scandir)$
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^[A-Za-z_]\w*$
+          - pattern-inside: |
+              $V = $E
+              ...
+          - pattern: $SLICE
+        from: $E
+        to: $SLICE
+    pattern-sinks:
+      # The file argument of open() and its async cousins, first or by keyword (not the mode
+      # or encoding).
+      - patterns:
+          - pattern-either:
+              - pattern: open($P, ...)
+              - pattern: open(..., file=$P, ...)
+              - pattern: io.open($P, ...)
+              - pattern: io.open(..., file=$P, ...)
+              - pattern: os.open($P, ...)
+              - pattern: os.open(..., path=$P, ...)
+              - pattern: aiofiles.open($P, ...)
+              - pattern: aiofiles.open(..., file=$P, ...)
+              - pattern: anyio.open_file($P, ...)
+              - pattern: anyio.open_file(..., file=$P, ...)
+          - focus-metavariable: $P
+      # os and shutil calls whose arguments are all paths (source and destination alike):
+      # the whole call is the sink, so a copy from one argument to another is reported once.
+      - patterns:
+          - pattern-either:
+              - pattern: os.$FN(...)
+              - pattern: shutil.$FN(...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(?:remove|unlink|rmdir|removedirs|rename|renames|replace|listdir|scandir|walk|rmtree|copy|copy2|copyfile|copytree|move)$
+      # pathlib (and anyio.Path) methods on a path built from the argument: only the path
+      # itself, so the text passed to write_text() doesn't count.
+      - patterns:
+          - pattern: $R.$M(...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(?:read_text|read_bytes|write_text|write_bytes|open|unlink|rmdir|mkdir|iterdir|glob|rglob)$
+          - focus-metavariable: $R
+      # Path.rename(target) and Path.replace(target): both paths count. One positional
+      # argument, so str.replace(old, new) is not a sink.
+      - pattern-either:
+          - pattern: $R.rename($T)
+          - pattern: $R.replace($T)
+      # A slice of what a file read or listing returned, in the same shapes and positions;
+      # only the propagator above taints it. (A deep `<... $R.$M(...) ...>` in a
+      # metavariable-pattern on the sliced expression crashed OpenGrep 1.30.2 with
+      # "String.sub", so the shapes are spelled out.)
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $V.$M(...)[$A:$B]
+                      - pattern: $V.$M(...)[$A:]
+                      - pattern: $V.$M(...)[:$B]
+                      - pattern: $V.$M(...).$N(...)[$A:$B]
+                      - pattern: $V.$M(...).$N(...)[$A:]
+                      - pattern: $V.$M(...).$N(...)[:$B]
+                      - pattern: $F($V.$M(...), ...)[$A:$B]
+                      - pattern: $F($V.$M(...), ...)[$A:]
+                      - pattern: $F($V.$M(...), ...)[:$B]
+                  - metavariable-regex:
+                      metavariable: $M
+                      regex: ^(?:read_text|read_bytes|open|iterdir|glob|rglob)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: $OPEN($V, ...).$N(...)[$A:$B]
+                      - pattern: $OPEN($V, ...).$N(...)[$A:]
+                      - pattern: $OPEN($V, ...).$N(...)[:$B]
+                      - pattern: $OPEN($V, ...).$N(...).$O(...)[$A:$B]
+                      - pattern: $OPEN($V, ...).$N(...).$O(...)[$A:]
+                      - pattern: $OPEN($V, ...).$N(...).$O(...)[:$B]
+                  - metavariable-regex:
+                      metavariable: $OPEN
+                      regex: ^(?:open|io\.open)$
+              - patterns:
+                  - pattern-either:
+                      - pattern: os.$L($V, ...)[$A:$B]
+                      - pattern: os.$L($V, ...)[$A:]
+                      - pattern: os.$L($V, ...)[:$B]
+                      - pattern: $F(os.$L($V, ...), ...)[$A:$B]
+                      - pattern: $F(os.$L($V, ...), ...)[$A:]
+                      - pattern: $F(os.$L($V, ...), ...)[:$B]
+                  - metavariable-regex:
+                      metavariable: $L
+                      regex: ^(?:listdir|scandir)$
+    metadata:
+      category: security
+      subcategory: [vuln]
+      pack-category: mcp-server
+      owasp-llm:
+        - "LLM10:2026 - Improper Output Handling"
+        - "LLM05:2025 - Improper Output Handling"
+      owasp-agentic:
+        - "ASI02 - Tool Misuse and Exploitation"
+      owasp-mcp:
+        - "MCP02:2025 - Privilege Escalation via Scope Creep"
+      owasp-aisvs:
+        - "v1.01-C10.4.4 - Schema, Message, and Input Validation"
+      mitre-atlas:
+        - "AML.T0053 - AI Agent Tool Invocation"
+        - "AML.T0037 - Data from Local System"
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      technology: [mcp, fastmcp, claude-agent-sdk]
+      references:
+        - https://github.com/advisories/GHSA-r57g-mc79-8hj2
+        - https://github.com/advisories/GHSA-vvr2-h2jp-838m
+        - https://docs.python.org/3.13/library/pathlib.html#operators
+        - https://docs.python.org/3.13/library/os.path.html#os.path.join
+        - https://github.com/modelcontextprotocol/python-sdk/blob/v2.3.0/src/mcp/server/mcpserver/server.py
+        - https://github.com/PrefectHQ/fastmcp/blob/v4.1.3/fastmcp_slim/fastmcp/server/server.py
+        - https://github.com/Tinche/aiofiles/blob/v25.1.0/src/aiofiles/threadpool/__init__.py
+        - https://github.com/agronholm/anyio/blob/4.15.1/src/anyio/_core/_fileio.py
+        - https://cwe.mitre.org/data/definitions/22.html

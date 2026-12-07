@@ -16,9 +16,9 @@ can map to several categories, so the counts overlap. A dash means no rule maps 
 | LLM07:2026 | Misinformation | — |
 | LLM08:2026 | Hidden Context Exposure | 2 |
 | LLM09:2026 | Vector and Embedding Weaknesses | 8 |
-| LLM10:2026 | Improper Output Handling | 37 |
+| LLM10:2026 | Improper Output Handling | 38 |
 | ASI01 | Agent Goal Hijack | 19 |
-| ASI02 | Tool Misuse and Exploitation | 109 |
+| ASI02 | Tool Misuse and Exploitation | 110 |
 | ASI03 | Identity and Privilege Abuse | 39 |
 | ASI04 | Agentic Supply Chain Vulnerabilities | 67 |
 | ASI05 | Unexpected Code Execution (RCE) | 78 |
@@ -28,7 +28,7 @@ can map to several categories, so the counts overlap. A dash means no rule maps 
 | ASI09 | Human-Agent Trust Exploitation | 3 |
 | ASI10 | Rogue Agents | — |
 | MCP01:2025 | Token Mismanagement & Secret Exposure (beta) | 7 |
-| MCP02:2025 | Privilege Escalation via Scope Creep (beta) | 30 |
+| MCP02:2025 | Privilege Escalation via Scope Creep (beta) | 31 |
 | MCP03:2025 | Tool Poisoning (beta) | 4 |
 | MCP04:2025 | Software Supply Chain Attacks & Dependency Tampering (beta) | 41 |
 | MCP05:2025 | Command Injection & Execution (beta) | 9 |

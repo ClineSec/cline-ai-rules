@@ -3,8 +3,9 @@ rules:
     # Sources: MCP Python SDK v2.3.0 (MCPServer, low-level Server(on_call_tool=...)), v1.30.0
     # (FastMCP, low-level @server.call_tool()), fastmcp 4.1.3 / 3.4.11 (@mcp.tool, @tool,
     # mcp.add_tool), and Claude Agent SDK 0.2.172 @tool (an in-process MCP tool). The
-    # pattern-sources block is shared with mcp-tool-arg-option-injection and
-    # mcp-tool-arg-to-sql (build.py SHARED_BLOCKS): edit them together.
+    # pattern-sources block is shared with mcp-tool-arg-option-injection,
+    # mcp-tool-arg-to-sql, and mcp-tool-arg-to-path (build.py SHARED_BLOCKS): edit them
+    # together.
     # Resource templates and prompts (since 2026-10-25): MCPServer / FastMCP
     # @mcp.resource("x://{name}") and @mcp.prompt(), fastmcp 4.1.3 resource / prompt (also the
     # standalone decorators) and add_prompt / add_template, v1.30.0 @server.read_resource() and

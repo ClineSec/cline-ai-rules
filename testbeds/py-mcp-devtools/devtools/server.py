@@ -3,7 +3,7 @@ import argparse
 from devtools.app import mcp
 
 # Importing the modules registers their tools on the shared server.
-from devtools.tools import ci_history, diagnostics, git_tools, metrics, remote, search, system  # noqa: F401
+from devtools.tools import ci_history, diagnostics, files, git_tools, metrics, remote, search, system  # noqa: F401
 from devtools.tools import triage  # noqa: F401
 
 

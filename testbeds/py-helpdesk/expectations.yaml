@@ -1847,3 +1847,10 @@ findings:
     note: >-
       Subagent inline server: uvx pins example-org-postgres-mcp==0.6.0 but resolves it from the
       proxy index. PGAPPNAME must stay quiet.
+  - rule: mcp-tool-arg-to-path
+    file: helpdesk/mcp_reports.py
+    line_contains: 'with open(path, "w", encoding="utf-8") as fh:'
+    note: >-
+      save_chart_notes turns the chart title into a file name with only lower() and
+      replace(" ", "-"), so a title with "../" writes the agent's notes outside the charts
+      folder.

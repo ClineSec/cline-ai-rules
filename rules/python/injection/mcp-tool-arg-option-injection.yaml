@@ -5,7 +5,8 @@ rules:
     # the mcp-server-git CVE-2025-68144 shape (GHSA-9xwc-hfwc-8w59, fixed in 2025.12.18:
     # git_diff and git_checkout passed a model-chosen ref such as --output=/path to git
     # through GitPython). Shell strings are mcp-tool-arg-to-shell. The pattern-sources block
-    # is shared with mcp-tool-arg-to-shell (build.py SHARED_BLOCKS): edit both together.
+    # is shared with mcp-tool-arg-to-shell, mcp-tool-arg-to-sql, and mcp-tool-arg-to-path
+    # (build.py SHARED_BLOCKS "MCP tool sources (Python)"): edit them together.
     # Resource templates and prompts (since 2026-10-25): MCPServer / FastMCP
     # @mcp.resource("x://{name}") and @mcp.prompt(), fastmcp 4.1.3 resource / prompt (also the
     # standalone decorators) and add_prompt / add_template, v1.30.0 @server.read_resource() and

@@ -5,7 +5,7 @@ MCP server code that looks like a real project. Do not deploy it, connect a clie
 copy patterns from it.
 
 `devtools` gives a coding agent read access to a repository checkout and a few operations
-helpers: git history and diffs, code search, CI run history, service status, disk usage,
+helpers: git history and diffs, code search, file reads and folder listings, CI run history, service status, disk usage,
 metrics math, and remote host checks over SSH. Build targets run through a second, low-level server. The
 `legacy/` server is the pre-2.0 SDK version some teams still run, and `contrib/` holds
 community Docker and notes servers built on standalone fastmcp. `deploy/`, `scripts/`, the
