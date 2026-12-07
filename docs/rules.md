@@ -25,6 +25,7 @@ Every rule in the pack, grouped by what it scans.
 | [`agent-sdk-hook-auto-approves-ts`](../rules/typescript/permissions/agent-sdk-hook-auto-approves-ts.yaml) | typescript, javascript | ERROR | LLM03:2026 | ASI02, ASI05 | — |
 | [`agent-sdk-subagent-permission-mode`](../rules/python/permissions/agent-sdk-subagent-permission-mode.yaml) | python | WARNING | LLM03:2026 | ASI03, ASI02 | — |
 | [`agent-sdk-subagent-permission-mode-ts`](../rules/typescript/permissions/agent-sdk-subagent-permission-mode-ts.yaml) | typescript, javascript | WARNING | LLM03:2026 | ASI03, ASI02 | — |
+| [`agent-shell-tool-on-host`](../rules/python/permissions/agent-shell-tool-on-host.yaml) | python | WARNING | LLM03:2026 | ASI05, ASI02 | — |
 | [`agent-tool-approval-disabled`](../rules/python/permissions/agent-tool-approval-disabled.yaml) | python | WARNING | LLM03:2026 | ASI09, ASI02 | — |
 | [`agent-tool-approval-disabled-ts`](../rules/typescript/permissions/agent-tool-approval-disabled-ts.yaml) | typescript, javascript | WARNING | LLM03:2026 | ASI09, ASI02 | — |
 | [`agent-tool-arg-option-injection`](../rules/python/injection/agent-tool-arg-option-injection.yaml) | python | WARNING | LLM10:2026 | ASI02, ASI05 | — |

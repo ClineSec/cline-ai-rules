@@ -10884,6 +10884,552 @@ rules:
     - ASI03 - Identity and Privilege Abuse
     - ASI04 - Agentic Supply Chain Vulnerabilities
     - v1.01-AC.11.2 - AI Code-Review & Assistant Bot Hardening
+- id: agent-shell-tool-on-host
+  languages:
+  - python
+  severity: WARNING
+  message: 'This agent framework''s shell or code tool runs on the host with no isolation and no human
+    approval in this call: Google ADK EnvironmentToolset on a LocalEnvironment or UnsafeLocalCodeExecutor,
+    LangChain ShellToolMiddleware with no execution_policy or HostExecutionPolicy, deepagents LocalShellBackend,
+    AG2 SandboxShellTool on the default or a LocalEnvironment without a narrow allowed= or readonly=True,
+    AG2 SandboxCodeTool on a LocalEnvironment, or Microsoft Agent Framework LocalShellTool with approval_mode
+    "never_require". Every command or script the model writes then runs as a host process with the app''s
+    user, files, network, and usually a copy of its environment variables, API keys included, so a prompt
+    injection in anything the agent reads becomes code execution on the host. Run the tool in an isolated
+    backend instead: ADK ContainerCodeExecutor, GkeCodeExecutor, or a container environment, LangChain
+    DockerExecutionPolicy or CodexSandboxExecutionPolicy, a deepagents sandbox backend (BaseSandbox, LangSmithSandbox)
+    or StateBackend, AG2 DockerEnvironment, DaytonaEnvironment, or E2BEnvironment, Microsoft Agent Framework
+    DockerShellTool. Where a host shell is intended (a local coding CLI), require approval for every command:
+    a HumanInTheLoopMiddleware or interrupt_on entry for the shell tool ("shell", or its tool_name; "execute"
+    in deepagents), AG2 ApprovalRequired tool middleware, or LocalShellTool''s default "always_require".
+    AG2''s allowed= and readonly=True are left quiet, unless allowed= lists a shell or interpreter on
+    its own ("bash", "python3"), which runs anything; they restrict the tool only on ag2 1.1.1 and later
+    (GHSA-2h4w-29cv-2cmv), which this rule cannot check. Approval configured in another function or file
+    is not seen.'
+  patterns:
+  - pattern-either:
+    - pattern: google.adk.tools.environment.EnvironmentToolset(..., environment=google.adk.environment.LocalEnvironment(...),
+        ...)
+    - patterns:
+      - pattern-inside: '$E = google.adk.environment.LocalEnvironment(...)
+
+          ...
+
+          '
+      - pattern: google.adk.tools.environment.EnvironmentToolset(..., environment=$E, ...)
+    - pattern: google.adk.code_executors.UnsafeLocalCodeExecutor(...)
+    - pattern: google.adk.code_executors.unsafe_local_code_executor.UnsafeLocalCodeExecutor(...)
+    - patterns:
+      - pattern-either:
+        - patterns:
+          - pattern-either:
+            - pattern: langchain.agents.middleware.ShellToolMiddleware(...)
+            - pattern: langchain.agents.middleware.shell_tool.ShellToolMiddleware(...)
+          - pattern-not: $SH(..., execution_policy=$P, ...)
+        - pattern: langchain.agents.middleware.ShellToolMiddleware(..., execution_policy=None, ...)
+        - pattern: langchain.agents.middleware.shell_tool.ShellToolMiddleware(..., execution_policy=None,
+            ...)
+        - pattern: langchain.agents.middleware.ShellToolMiddleware(..., execution_policy=langchain.agents.middleware.HostExecutionPolicy(...),
+            ...)
+        - pattern: langchain.agents.middleware.ShellToolMiddleware(..., execution_policy=langchain.agents.middleware.shell_tool.HostExecutionPolicy(...),
+            ...)
+        - pattern: langchain.agents.middleware.shell_tool.ShellToolMiddleware(..., execution_policy=langchain.agents.middleware.HostExecutionPolicy(...),
+            ...)
+        - pattern: langchain.agents.middleware.shell_tool.ShellToolMiddleware(..., execution_policy=langchain.agents.middleware.shell_tool.HostExecutionPolicy(...),
+            ...)
+        - patterns:
+          - pattern-either:
+            - pattern-inside: '$POL = langchain.agents.middleware.HostExecutionPolicy(...)
+
+                ...
+
+                '
+            - pattern-inside: '$POL = langchain.agents.middleware.shell_tool.HostExecutionPolicy(...)
+
+                ...
+
+                '
+          - pattern-either:
+            - pattern: langchain.agents.middleware.ShellToolMiddleware(..., execution_policy=$POL, ...)
+            - pattern: langchain.agents.middleware.shell_tool.ShellToolMiddleware(..., execution_policy=$POL,
+                ...)
+      - pattern-either:
+        - patterns:
+          - pattern-either:
+            - pattern: langchain.agents.middleware.ShellToolMiddleware(..., tool_name=$N, ...)
+            - pattern: langchain.agents.middleware.shell_tool.ShellToolMiddleware(..., tool_name=$N, ...)
+          - pattern-not-inside:
+              patterns:
+              - pattern-either:
+                - pattern: '$R = $H(..., interrupt_on={..., $N: $V, ...}, ...)
+
+                    ...
+
+                    [..., $R, ...]
+
+                    '
+                - pattern: '$R = $H({..., $N: $V, ...}, ...)
+
+                    ...
+
+                    [..., $R, ...]
+
+                    '
+              - metavariable-pattern:
+                  metavariable: $H
+                  pattern-either:
+                  - pattern: langchain.agents.middleware.HumanInTheLoopMiddleware
+                  - pattern: langchain.agents.middleware.human_in_the_loop.HumanInTheLoopMiddleware
+                  - pattern-regex: ^(?:[\w.]*\.)?HumanInTheLoopMiddleware$
+              - metavariable-regex:
+                  metavariable: $V
+                  regex: ^(?!False$)
+          - pattern-not-inside:
+              patterns:
+              - pattern-either:
+                - pattern: '[..., $S(..., tool_name=$N, ...), ..., $H(..., interrupt_on={..., $N: $V,
+                    ...}, ...), ...]'
+                - pattern: '[..., $H(..., interrupt_on={..., $N: $V, ...}, ...), ..., $S(..., tool_name=$N,
+                    ...), ...]'
+                - pattern: '$M = $S(..., tool_name=$N, ...)
+
+                    ...
+
+                    [..., $M, ..., $H(..., interrupt_on={..., $N: $V, ...}, ...), ...]
+
+                    '
+                - pattern: '$M = $S(..., tool_name=$N, ...)
+
+                    ...
+
+                    [..., $H(..., interrupt_on={..., $N: $V, ...}, ...), ..., $M, ...]
+
+                    '
+                - pattern: '$M = $S(..., tool_name=$N, ...)
+
+                    ...
+
+                    $R = $H(..., interrupt_on={..., $N: $V, ...}, ...)
+
+                    ...
+
+                    [..., $M, ..., $R, ...]
+
+                    '
+                - pattern: '$M = $S(..., tool_name=$N, ...)
+
+                    ...
+
+                    $R = $H(..., interrupt_on={..., $N: $V, ...}, ...)
+
+                    ...
+
+                    [..., $R, ..., $M, ...]
+
+                    '
+                - pattern: '[..., $S(..., tool_name=$N, ...), ..., $H({..., $N: $V, ...}, ...), ...]'
+                - pattern: '[..., $H({..., $N: $V, ...}, ...), ..., $S(..., tool_name=$N, ...), ...]'
+                - pattern: '$M = $S(..., tool_name=$N, ...)
+
+                    ...
+
+                    [..., $M, ..., $H({..., $N: $V, ...}, ...), ...]
+
+                    '
+                - pattern: '$M = $S(..., tool_name=$N, ...)
+
+                    ...
+
+                    [..., $H({..., $N: $V, ...}, ...), ..., $M, ...]
+
+                    '
+                - pattern: '$M = $S(..., tool_name=$N, ...)
+
+                    ...
+
+                    $R = $H({..., $N: $V, ...}, ...)
+
+                    ...
+
+                    [..., $M, ..., $R, ...]
+
+                    '
+                - pattern: '$M = $S(..., tool_name=$N, ...)
+
+                    ...
+
+                    $R = $H({..., $N: $V, ...}, ...)
+
+                    ...
+
+                    [..., $R, ..., $M, ...]
+
+                    '
+              - metavariable-pattern:
+                  metavariable: $S
+                  pattern-either:
+                  - pattern: langchain.agents.middleware.ShellToolMiddleware
+                  - pattern: langchain.agents.middleware.shell_tool.ShellToolMiddleware
+              - metavariable-pattern:
+                  metavariable: $H
+                  pattern-either:
+                  - pattern: langchain.agents.middleware.HumanInTheLoopMiddleware
+                  - pattern: langchain.agents.middleware.human_in_the_loop.HumanInTheLoopMiddleware
+                  - pattern-regex: ^(?:[\w.]*\.)?HumanInTheLoopMiddleware$
+              - metavariable-regex:
+                  metavariable: $V
+                  regex: ^(?!False$)
+        - patterns:
+          - pattern-either:
+            - pattern: langchain.agents.middleware.ShellToolMiddleware(...)
+            - pattern: langchain.agents.middleware.shell_tool.ShellToolMiddleware(...)
+          - pattern-not: $SH(..., tool_name=$N, ...)
+          - pattern-not-inside:
+              patterns:
+              - pattern-either:
+                - pattern: '[..., $H(..., interrupt_on={..., "shell": $V, ...}, ...), ...]'
+                - pattern: '$R = $H(..., interrupt_on={..., "shell": $V, ...}, ...)
+
+                    ...
+
+                    [..., $R, ...]
+
+                    '
+                - pattern: '[..., $H({..., "shell": $V, ...}, ...), ...]'
+                - pattern: '$R = $H({..., "shell": $V, ...}, ...)
+
+                    ...
+
+                    [..., $R, ...]
+
+                    '
+              - metavariable-pattern:
+                  metavariable: $H
+                  pattern-either:
+                  - pattern: langchain.agents.middleware.HumanInTheLoopMiddleware
+                  - pattern: langchain.agents.middleware.human_in_the_loop.HumanInTheLoopMiddleware
+                  - pattern-regex: ^(?:[\w.]*\.)?HumanInTheLoopMiddleware$
+              - metavariable-regex:
+                  metavariable: $V
+                  regex: ^(?!False$)
+          - pattern-not-inside:
+              patterns:
+              - pattern-either:
+                - pattern: '$M = $S(...)
+
+                    ...
+
+                    [..., $M, ..., $H(..., interrupt_on={..., "shell": $V, ...}, ...), ...]
+
+                    '
+                - pattern: '$M = $S(...)
+
+                    ...
+
+                    [..., $H(..., interrupt_on={..., "shell": $V, ...}, ...), ..., $M, ...]
+
+                    '
+                - pattern: '$M = $S(...)
+
+                    ...
+
+                    $R = $H(..., interrupt_on={..., "shell": $V, ...}, ...)
+
+                    ...
+
+                    [..., $M, ..., $R, ...]
+
+                    '
+                - pattern: '$M = $S(...)
+
+                    ...
+
+                    $R = $H(..., interrupt_on={..., "shell": $V, ...}, ...)
+
+                    ...
+
+                    [..., $R, ..., $M, ...]
+
+                    '
+                - pattern: '$M = $S(...)
+
+                    ...
+
+                    [..., $M, ..., $H({..., "shell": $V, ...}, ...), ...]
+
+                    '
+                - pattern: '$M = $S(...)
+
+                    ...
+
+                    [..., $H({..., "shell": $V, ...}, ...), ..., $M, ...]
+
+                    '
+                - pattern: '$M = $S(...)
+
+                    ...
+
+                    $R = $H({..., "shell": $V, ...}, ...)
+
+                    ...
+
+                    [..., $M, ..., $R, ...]
+
+                    '
+                - pattern: '$M = $S(...)
+
+                    ...
+
+                    $R = $H({..., "shell": $V, ...}, ...)
+
+                    ...
+
+                    [..., $R, ..., $M, ...]
+
+                    '
+              - metavariable-pattern:
+                  metavariable: $S
+                  pattern-either:
+                  - pattern: langchain.agents.middleware.ShellToolMiddleware
+                  - pattern: langchain.agents.middleware.shell_tool.ShellToolMiddleware
+              - metavariable-pattern:
+                  metavariable: $H
+                  pattern-either:
+                  - pattern: langchain.agents.middleware.HumanInTheLoopMiddleware
+                  - pattern: langchain.agents.middleware.human_in_the_loop.HumanInTheLoopMiddleware
+                  - pattern-regex: ^(?:[\w.]*\.)?HumanInTheLoopMiddleware$
+              - metavariable-regex:
+                  metavariable: $V
+                  regex: ^(?!False$)
+    - patterns:
+      - pattern-either:
+        - pattern: deepagents.backends.LocalShellBackend(...)
+        - pattern: deepagents.backends.local_shell.LocalShellBackend(...)
+      - pattern-not-inside:
+          patterns:
+          - pattern: '$CDA(..., interrupt_on={..., "execute": $V, ...}, ...)'
+          - metavariable-pattern:
+              metavariable: $CDA
+              pattern-either:
+              - pattern: deepagents.create_deep_agent
+              - pattern: deepagents.graph.create_deep_agent
+              - pattern-regex: ^(?:[\w.]*\.)?create_deep_agent$
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^(?!False$)
+      - pattern-not-inside:
+          patterns:
+          - pattern-either:
+            - pattern: '$B = $LSB(...)
+
+                ...
+
+                $CDA(..., backend=$B, ..., interrupt_on={..., "execute": $V, ...}, ...)
+
+                '
+            - pattern: '$B = $LSB(...)
+
+                ...
+
+                $CDA(..., interrupt_on={..., "execute": $V, ...}, ..., backend=$B, ...)
+
+                '
+            - pattern: '$B = $LSB(...)
+
+                ...
+
+                $X = $CDA(..., backend=$B, ..., interrupt_on={..., "execute": $V, ...}, ...)
+
+                '
+            - pattern: '$B = $LSB(...)
+
+                ...
+
+                $X = $CDA(..., interrupt_on={..., "execute": $V, ...}, ..., backend=$B, ...)
+
+                '
+            - pattern: '$B = $LSB(...)
+
+                ...
+
+                return $CDA(..., backend=$B, ..., interrupt_on={..., "execute": $V, ...}, ...)
+
+                '
+            - pattern: '$B = $LSB(...)
+
+                ...
+
+                return $CDA(..., interrupt_on={..., "execute": $V, ...}, ..., backend=$B, ...)
+
+                '
+          - metavariable-pattern:
+              metavariable: $CDA
+              pattern-either:
+              - pattern: deepagents.create_deep_agent
+              - pattern: deepagents.graph.create_deep_agent
+              - pattern-regex: ^(?:[\w.]*\.)?create_deep_agent$
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^(?!False$)
+    - patterns:
+      - pattern-either:
+        - patterns:
+          - pattern-either:
+            - pattern: ag2.tools.SandboxShellTool(...)
+            - pattern: ag2.tools.shell.SandboxShellTool(...)
+          - pattern-not: $T($ENV, ...)
+          - pattern-not: $T(..., environment=$ENV, ...)
+        - pattern: ag2.tools.SandboxShellTool(None, ...)
+        - pattern: ag2.tools.shell.SandboxShellTool(None, ...)
+        - pattern: ag2.tools.SandboxShellTool(..., environment=None, ...)
+        - pattern: ag2.tools.shell.SandboxShellTool(..., environment=None, ...)
+        - pattern: ag2.tools.SandboxShellTool(ag2.tools.LocalEnvironment(...), ...)
+        - pattern: ag2.tools.SandboxShellTool(ag2.tools.sandbox.LocalEnvironment(...), ...)
+        - pattern: ag2.tools.SandboxShellTool(..., environment=ag2.tools.LocalEnvironment(...), ...)
+        - pattern: ag2.tools.SandboxShellTool(..., environment=ag2.tools.sandbox.LocalEnvironment(...),
+            ...)
+        - pattern: ag2.tools.shell.SandboxShellTool(ag2.tools.LocalEnvironment(...), ...)
+        - pattern: ag2.tools.shell.SandboxShellTool(ag2.tools.sandbox.LocalEnvironment(...), ...)
+        - pattern: ag2.tools.shell.SandboxShellTool(..., environment=ag2.tools.LocalEnvironment(...),
+            ...)
+        - pattern: ag2.tools.shell.SandboxShellTool(..., environment=ag2.tools.sandbox.LocalEnvironment(...),
+            ...)
+        - patterns:
+          - pattern-either:
+            - pattern-inside: '$LE = ag2.tools.LocalEnvironment(...)
+
+                ...
+
+                '
+            - pattern-inside: '$LE = ag2.tools.sandbox.LocalEnvironment(...)
+
+                ...
+
+                '
+          - pattern-either:
+            - pattern: ag2.tools.SandboxShellTool($LE, ...)
+            - pattern: ag2.tools.SandboxShellTool(..., environment=$LE, ...)
+            - pattern: ag2.tools.shell.SandboxShellTool($LE, ...)
+            - pattern: ag2.tools.shell.SandboxShellTool(..., environment=$LE, ...)
+      - pattern-either:
+        - patterns:
+          - pattern-either:
+            - pattern: ag2.tools.SandboxShellTool(...)
+            - pattern: ag2.tools.shell.SandboxShellTool(...)
+          - pattern-not: $T(..., readonly=True, ...)
+          - pattern-not:
+              patterns:
+              - pattern: $T(..., allowed=$A, ...)
+              - metavariable-regex:
+                  metavariable: $A
+                  regex: ^(?!None$)
+        - patterns:
+          - pattern-either:
+            - pattern: ag2.tools.SandboxShellTool(..., allowed=[..., $CMD, ...], ...)
+            - pattern: ag2.tools.shell.SandboxShellTool(..., allowed=[..., $CMD, ...], ...)
+          - metavariable-regex:
+              metavariable: $CMD
+              regex: ^["'](?:(?:ba|z|da|k|c|tc|fi|a)?sh|python[\d.]*|pypy[\d.]*|node(?:js)?|deno|bun|perl|ruby|php|pwsh|powershell|osascript|env|xargs|timeout|nice|nohup|sudo|doas|npx|uvx)["']$
+    - pattern: ag2.tools.SandboxCodeTool(ag2.tools.LocalEnvironment(...), ...)
+    - pattern: ag2.tools.SandboxCodeTool(ag2.tools.sandbox.LocalEnvironment(...), ...)
+    - pattern: ag2.tools.SandboxCodeTool(..., environment=ag2.tools.LocalEnvironment(...), ...)
+    - pattern: ag2.tools.SandboxCodeTool(..., environment=ag2.tools.sandbox.LocalEnvironment(...), ...)
+    - pattern: ag2.tools.code.SandboxCodeTool(ag2.tools.LocalEnvironment(...), ...)
+    - pattern: ag2.tools.code.SandboxCodeTool(ag2.tools.sandbox.LocalEnvironment(...), ...)
+    - pattern: ag2.tools.code.SandboxCodeTool(..., environment=ag2.tools.LocalEnvironment(...), ...)
+    - pattern: ag2.tools.code.SandboxCodeTool(..., environment=ag2.tools.sandbox.LocalEnvironment(...),
+        ...)
+    - patterns:
+      - pattern-either:
+        - pattern-inside: '$LE = ag2.tools.LocalEnvironment(...)
+
+            ...
+
+            '
+        - pattern-inside: '$LE = ag2.tools.sandbox.LocalEnvironment(...)
+
+            ...
+
+            '
+      - pattern-either:
+        - pattern: ag2.tools.SandboxCodeTool($LE, ...)
+        - pattern: ag2.tools.SandboxCodeTool(..., environment=$LE, ...)
+        - pattern: ag2.tools.code.SandboxCodeTool($LE, ...)
+        - pattern: ag2.tools.code.SandboxCodeTool(..., environment=$LE, ...)
+    - patterns:
+      - pattern-either:
+        - pattern: ag2.tools.sandbox.CodeAdapter(ag2.tools.LocalEnvironment(...), ...)
+        - pattern: ag2.tools.sandbox.CodeAdapter(ag2.tools.sandbox.LocalEnvironment(...), ...)
+        - pattern: ag2.tools.sandbox.adapter.CodeAdapter(ag2.tools.LocalEnvironment(...), ...)
+        - pattern: ag2.tools.sandbox.adapter.CodeAdapter(ag2.tools.sandbox.LocalEnvironment(...), ...)
+      - pattern-inside: $CT(...)
+      - metavariable-regex:
+          metavariable: $CT
+          regex: ^(?:[\w.]*\.)?SandboxCodeTool$
+    - patterns:
+      - pattern-either:
+        - pattern: agent_framework.tools.LocalShellTool(..., approval_mode="never_require", ...)
+        - pattern: agent_framework_tools.shell.LocalShellTool(..., approval_mode="never_require", ...)
+      - pattern: $LST(..., acknowledge_unsafe=$ACK, ...)
+      - pattern-not: $LST(..., acknowledge_unsafe=False, ...)
+  - pattern-not-inside:
+      patterns:
+      - pattern-either:
+        - pattern: $TOOL(..., middleware=[..., $AR(...), ...], ...)
+        - pattern: $TOOL(..., middleware=(..., $AR(...), ...), ...)
+      - metavariable-regex:
+          metavariable: $TOOL
+          regex: ^(?:[\w.]*\.)?Sandbox(?:Shell|Code)Tool$
+      - metavariable-regex:
+          metavariable: $AR
+          regex: ^(?:[\w.]*\.)?(?:ApprovalRequired|approval_required)$
+  metadata:
+    category: security
+    subcategory:
+    - audit
+    pack-category: ai-code
+    owasp-llm:
+    - LLM03:2026 - Excessive Agency
+    - LLM06:2025 - Excessive Agency
+    owasp-agentic:
+    - ASI05 - Unexpected Code Execution (RCE)
+    - ASI02 - Tool Misuse and Exploitation
+    owasp-aisvs:
+    - v1.01-C9.3.1 - Component Isolation and Tool Authorization
+    - v1.01-C9.2.1 - High-Impact Action Approval and Irreversibility Controls
+    mitre-atlas:
+    - AML.T0053 - AI Agent Tool Invocation
+    - AML.T0050 - Command and Scripting Interpreter
+    cwe:
+    - 'CWE-250: Execution with Unnecessary Privileges'
+    confidence: MEDIUM
+    likelihood: MEDIUM
+    impact: HIGH
+    technology:
+    - google-adk
+    - langchain
+    - deepagents
+    - ag2
+    - microsoft-agent-framework
+    references:
+    - https://github.com/google/adk-python/blob/v2.16.0/src/google/adk/environment/_local_environment.py
+    - https://github.com/google/adk-python/blob/v2.16.0/src/google/adk/tools/environment/_environment_toolset.py
+    - https://github.com/google/adk-python/blob/v2.16.0/src/google/adk/code_executors/__init__.py
+    - https://github.com/langchain-ai/langchain/blob/langchain%3D%3D1.5.2/libs/langchain_v1/langchain/agents/middleware/shell_tool.py
+    - https://github.com/langchain-ai/langchain/blob/langchain%3D%3D1.5.2/libs/langchain_v1/langchain/agents/middleware/human_in_the_loop.py
+    - https://github.com/langchain-ai/deepagents/blob/deepagents%3D%3D0.7.45/libs/deepagents/deepagents/backends/local_shell.py
+    - https://github.com/ag2ai/ag2/blob/v1.4.0/ag2/tools/shell/tool.py
+    - https://github.com/ag2ai/ag2/blob/v1.4.0/ag2/tools/code/tool.py
+    - https://github.com/ag2ai/ag2/security/advisories/GHSA-2h4w-29cv-2cmv
+    - https://github.com/microsoft/agent-framework/blob/python-1.26.0/python/packages/tools/agent_framework_tools/shell/_tool.py
+    - https://github.com/GenAI-Security-Project/GenAI-LLM-Top10/blob/main/2026/final/LLM03_ExcessiveAgency.md
+    owasp:
+    - LLM03:2026 - Excessive Agency
+    - LLM06:2025 - Excessive Agency
+    - ASI05 - Unexpected Code Execution (RCE)
+    - ASI02 - Tool Misuse and Exploitation
+    - v1.01-C9.3.1 - Component Isolation and Tool Authorization
+    - v1.01-C9.2.1 - High-Impact Action Approval and Irreversibility Controls
 - id: agent-skill-load-time-shell
   languages:
   - regex

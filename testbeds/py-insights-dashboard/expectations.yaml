@@ -462,3 +462,53 @@ findings:
       cached function) passes trust_repo=HEADLESS, a module constant set to True. The partial
       pinned to a commit SHA and the preview partial whose call keeps trust_repo="check" stay
       quiet.
+  - rule: agent-shell-tool-on-host
+    file: insights/forecast_agent.py
+    line_contains: "return UnsafeLocalCodeExecutor()"
+    note: >-
+      The backtest agent's code executor comes from a helper that picks ADK's
+      UnsafeLocalCodeExecutor outside production, so model-written pandas code runs in the
+      dashboard's own process. The ContainerCodeExecutor branch for production stays quiet.
+  - rule: agent-shell-tool-on-host
+    file: insights/data_quality.py
+    line_contains: "tools=[EnvironmentToolset(environment=DBT_ENVIRONMENT"
+    note: >-
+      ADK EnvironmentToolset on a module-level LocalEnvironment: the model gets execute, read,
+      edit, and write tools on the host, with a copy of the dashboard's environment (the
+      warehouse login included).
+  - rule: agent-shell-tool-on-host
+    file: insights/chart_tools.py
+    line_contains: "return SandboxCodeTool(LocalEnvironment(SCRATCH_DIR"
+    note: >-
+      AG2 SandboxCodeTool on a LocalEnvironment outside the Docker setting: scratch code the
+      model writes runs as a host subprocess. The Docker branch and the render shell, limited
+      with allowed=, stay quiet.
+  - rule: agent-shell-tool-on-host
+    file: insights/chart_tools.py
+    line_contains: "stats_shell = SandboxShellTool(charts_env"
+    note: >-
+      AG2 SandboxShellTool whose allowed= list includes python3: restricted mode matches argv
+      prefixes, so `python3 -c ...` runs any code on the host. The render shell's allowlist
+      (the Vega CLI and ls) stays quiet.
+  - rule: agent-shell-tool-on-host
+    file: insights/notebook_agents.py
+    line_contains: "NIGHTLY_BACKEND = LocalShellBackend("
+    note: >-
+      A module-level deepagents LocalShellBackend (inheriting the environment) used by the
+      unattended nightly rebuild, which sets no interrupt_on. The metric-fix agent's backend,
+      whose create_deep_agent call interrupts on "execute", stays quiet.
+  - rule: agent-shell-tool-on-host
+    file: insights/notebook_agents.py
+    line_contains: "ShellToolMiddleware(workspace_root=EXPORTS_DIR, tool_name=EXPORT_SHELL)"
+    note: >-
+      LangChain ShellToolMiddleware with no execution_policy (HostExecutionPolicy) in a
+      module-level middleware list. The reviewed export agent, which builds the shell and a
+      HumanInTheLoopMiddleware that interrupts on the shell's tool_name into variables and
+      passes both in one list, and the DockerExecutionPolicy agent stay quiet.
+  - rule: agent-shell-tool-on-host
+    file: insights/framework_agent.py
+    line_contains: "pipeline_shell = LocalShellTool("
+    note: >-
+      Microsoft Agent Framework LocalShellTool with approval_mode set to "never_require"
+      through the module's NO_REVIEW constant and acknowledge_unsafe=True. The log shell,
+      which keeps the default approval and only adds a ShellPolicy allowlist, stays quiet.

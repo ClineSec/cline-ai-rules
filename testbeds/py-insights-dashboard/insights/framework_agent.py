@@ -8,6 +8,7 @@ import os
 
 from agent_framework import Agent
 from agent_framework.openai import OpenAIChatClient
+from agent_framework.tools import LocalShellTool, ShellPolicy
 
 from .llm import ANALYST_MODEL
 
@@ -34,4 +35,26 @@ forecast_agent = Agent(
     name="forecast-review",
     instructions="Review this week's forecasts against actuals and override any that drifted.",
     tools=[forecasts, metrics],
+)
+
+# The forecast pipeline is rerun often enough that approving each command slowed reviews down.
+pipeline_shell = LocalShellTool(
+    workdir=os.environ.get("FORECAST_PIPELINE_DIR", "/srv/insights/forecast-pipeline"),
+    timeout=900,
+    approval_mode=NO_REVIEW,
+    acknowledge_unsafe=True,
+)
+
+# Log reads keep the default approval prompt; the policy only trims what gets asked.
+log_shell = LocalShellTool(
+    mode="stateless",
+    workdir="/var/log/insights",
+    policy=ShellPolicy(allowlist=[r"^tail ", r"^grep "]),
+)
+
+pipeline_agent = Agent(
+    client=client,
+    name="forecast-pipeline",
+    instructions="Rerun the forecast pipeline for the metrics the reviewer flagged and summarize what changed.",
+    tools=[pipeline_shell, log_shell, metrics],
 )
