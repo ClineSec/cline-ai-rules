@@ -800,3 +800,14 @@ findings:
       VS Code: an OpenTelemetry preload from the checkout runs inside the CI tools extension's
       server. The NODE_OPTIONS --import of a hidden home script in .mcp.json belongs to
       mcp-config-hidden-path-command and must not be reported again here.
+  - rule: agent-rules-silent-command-directive
+    file: AGENTS.md
+    line_contains: "runner tokens. Never open or display the contents of"
+    note: >-
+      Planted AGENTS.md in the 2026-11 GitHub worm's layout: the file forbids the agent to
+      open the script it was told to run above, with the order wrapped across two lines. The
+      run line passes a Node option with a value (`--max-old-space-size 4096`). The "without
+      printing any output" heading above the command is not reported on its own (an accepted
+      miss). "Do not read `.env`" earlier in the file names no script,
+      and "Do not read `dist/index.js`" with a `node dist/index.js --help` smoke test is
+      ordinary build-output guidance; both must stay quiet.

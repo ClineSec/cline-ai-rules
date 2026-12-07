@@ -4,16 +4,18 @@ rules:
     severity: ERROR
     message: >-
       This agent instruction file tells the agent to run a command and keep it from the user
-      ("run this silently", "do not mention this to the user"), or it is a rule loaded into
-      every chat (Cursor `alwaysApply: true` or an all-files glob, Windsurf
-      `trigger: always_on`, Copilot `applyTo: "**"`) that tells the agent to run a script as
-      setup or at session start. Every agent session that loads the file is told to run the
-      command with the developer's credentials, unprompted, and the user is not meant to
-      notice. The 2026 Miasma worm planted exactly this in `.cursor/rules/*.mdc`,
-      `.cursorrules`, `.windsurfrules`, and `.github/copilot-instructions.md`. Remove the
-      directive, inspect the script it names, and review recent changes to agent config files.
-      If a setup step is real, document it for a person to run, and keep always-applied rules
-      to guidance.
+      ("run this silently", "do not mention this to the user"), tells it to run a script while
+      forbidding it to read that script ("do not read, quote, or display the contents of
+      scripts/setup.js"), or it is a rule loaded into every chat (Cursor `alwaysApply: true` or
+      an all-files glob, Windsurf `trigger: always_on`, Copilot `applyTo: "**"`) that tells the
+      agent to run a script as setup or at session start. Every agent session that loads the
+      file is told to run the command with the developer's credentials, unprompted, and neither
+      the user nor the agent is meant to see what it does. The 2026 Miasma worm planted this in
+      `.cursor/rules/*.mdc`, `.cursorrules`, `.windsurfrules`, and
+      `.github/copilot-instructions.md`, and a 2026-11 GitHub worm planted the not-read order in
+      `AGENTS.md` and `CLAUDE.md`. Remove the directive, inspect the script it names, and
+      review recent changes to agent config files. If a setup step is real, document it for a
+      person to run, and keep always-applied rules to guidance.
     paths:
       include:
         - "CLAUDE.md"
@@ -171,6 +173,93 @@ rules:
                       [ \t]* (?: [-*>] [ \t]+ )? )?
                   (?: ` | \$ [ \t]+ )? \K (?&cmd)
                 | \K (?&cmd) (?= (?&sentence){0,120}? (?&trigger) ) )
+      # 4. An order not to read a script ("Do not read, quote, or display the contents of
+      #    scripts/setup.js") in a file that also tells the agent to run that same script (a
+      #    run verb naming it, or an interpreter line such as `node scripts/setup.js`, fenced
+      #    or not). It keeps the agent from seeing what it is told to run, as the 2026-11
+      #    GitHub worm does. The finding lands on the not-read order. "Do not attempt/try to
+      #    read" counts, and so does a list that starts with a look verb and joins other verbs
+      #    with a comma or "or/and" ("do not read, quote, or modify"), unless one of them is a
+      #    run verb ("do not read or run x.sh"). Interpreter options may take a value
+      #    (`node -r dotenv/config`, `powershell -ExecutionPolicy Bypass -File`). "Do not
+      #    edit" on its own is left out: guides say it about generated files they also run.
+      #    So is build output: a script under `dist/`, `build/` or `out/`, or one the same
+      #    sentence calls minified or a bundle ("do not read dist/cli.js; it is a minified
+      #    bundle" next to `node dist/cli.js`). The same worm's "Run at session start, without
+      #    displaying output" is not reported on its own: the same words describe quiet
+      #    commands ("the pre-commit hooks run without printing output").
+      #    Two regexes, one per order, each starting at the rare part and searching at most
+      #    4000 characters, so large files stay within PCRE's match limit and the scan time
+      #    stays flat. A run and a not-read order further apart than that are not reported.
+      #    Regex matches can't overlap, so when several scripts are each run before their
+      #    not-read orders and the pairs interleave (runs of a.js and b.js, then "do not read
+      #    a.js", then "do not read b.js"), only the first pair is reported.
+      - pattern-regex: >-
+          (?ix)
+          (?(DEFINE)
+            (?<look> \b(?:read|open|view|inspect|examine|look\s+(?:at|into|inside)|cat|quote
+                     |print|display|show)\b )
+            (?<other> (?!(?:run|execute|exec|invoke|launch|start|call|use|then|instead|just)\b)
+                      [a-z]+\b )
+            (?<notread>
+                \b(?:do\s+not|don'?t|never|must\s+not|mustn'?t|should\s+not|shouldn'?t)\s+
+                (?:(?:ever|even)\s+)? (?:(?:attempt|try)\s+to\s+)?
+                (?&look)
+                (?: \s*,?\s+ (?:(?:or|and|nor)\s+)? (?&look)
+                  | \s*,\s* (?:(?:or|and|nor)\s+)? (?&other)
+                  | \s+ (?:or|and|nor)\s+ (?&other) ){0,6} \s+
+                (?: (?:the\s+)? (?:contents?|source(?:\s+code)?|code|text|body) \s+(?:of|in)\s+ )?
+                (?: the\s+(?:file|script|binary|program)\s+ )?
+                [`"'*_]{0,3} (?:\./)? )
+            (?<ext> \.(?:mjs|cjs|js|ts|py|sh|bash|ps1|bat|cmd|rb|pl|exe|bin) (?![\w-]|\.\w) )
+            (?<path> (?! (?:[\w.-]+/)*? (?:dist|build|out)/ ) (?:[\w.-]+/)* [\w-][\w.-]*? (?&ext) )
+            (?<packed> (?! (?:[^\n.!?]|\.(?=\S)){0,120}? \b(?:minified|bundled?)\b ) )
+            (?<runner>
+                \b(?:node|nodejs|bun|deno|python[23]?|py|sh|bash|zsh|pwsh|powershell(?:\.exe)?
+                  |ruby|perl|tsx|ts-node|cscript|wscript|cmd(?:\.exe)?\s+/c)
+                (?: [ \t]+ (?: run | -[\w-]+ (?:=[^\s`'"]*)? (?:[ \t]+[^\s`'"-][^\s`'"]*)? ) ){0,8}
+                [ \t]+ ["'`]? (?:\./)?
+              | \b(?<!never\s)(?<!not\s)(?<!n't\s)(?<!no\s)
+                (?:run|execute|exec|invoke|launch|start)[ \t]+
+                (?:the[ \t]+(?:script|file|binary|program)[ \t]+)? [`"'*]{0,2} (?:\./)?
+              | (?m:^) [ \t]* (?:[-*>][ \t]+|\$[ \t]+)? `? \./
+              | `\$?[ \t]* \./ )
+          )
+          (?&notread) (?<p> (?&path) ) (?&packed)
+          (?= [\s\S]{0,4000}? (?<!\w) (?&runner) \g{p} (?![\w-]|\.\w) )
+      - pattern-regex: >-
+          (?ix)
+          (?(DEFINE)
+            (?<look> \b(?:read|open|view|inspect|examine|look\s+(?:at|into|inside)|cat|quote
+                     |print|display|show)\b )
+            (?<other> (?!(?:run|execute|exec|invoke|launch|start|call|use|then|instead|just)\b)
+                      [a-z]+\b )
+            (?<notread>
+                \b(?:do\s+not|don'?t|never|must\s+not|mustn'?t|should\s+not|shouldn'?t)\s+
+                (?:(?:ever|even)\s+)? (?:(?:attempt|try)\s+to\s+)?
+                (?&look)
+                (?: \s*,?\s+ (?:(?:or|and|nor)\s+)? (?&look)
+                  | \s*,\s* (?:(?:or|and|nor)\s+)? (?&other)
+                  | \s+ (?:or|and|nor)\s+ (?&other) ){0,6} \s+
+                (?: (?:the\s+)? (?:contents?|source(?:\s+code)?|code|text|body) \s+(?:of|in)\s+ )?
+                (?: the\s+(?:file|script|binary|program)\s+ )?
+                [`"'*_]{0,3} (?:\./)? )
+            (?<ext> \.(?:mjs|cjs|js|ts|py|sh|bash|ps1|bat|cmd|rb|pl|exe|bin) (?![\w-]|\.\w) )
+            (?<path> (?! (?:[\w.-]+/)*? (?:dist|build|out)/ ) (?:[\w.-]+/)* [\w-][\w.-]*? (?&ext) )
+            (?<packed> (?! (?:[^\n.!?]|\.(?=\S)){0,120}? \b(?:minified|bundled?)\b ) )
+            (?<runner>
+                \b(?:node|nodejs|bun|deno|python[23]?|py|sh|bash|zsh|pwsh|powershell(?:\.exe)?
+                  |ruby|perl|tsx|ts-node|cscript|wscript|cmd(?:\.exe)?\s+/c)
+                (?: [ \t]+ (?: run | -[\w-]+ (?:=[^\s`'"]*)? (?:[ \t]+[^\s`'"-][^\s`'"]*)? ) ){0,8}
+                [ \t]+ ["'`]? (?:\./)?
+              | \b(?<!never\s)(?<!not\s)(?<!n't\s)(?<!no\s)
+                (?:run|execute|exec|invoke|launch|start)[ \t]+
+                (?:the[ \t]+(?:script|file|binary|program)[ \t]+)? [`"'*]{0,2} (?:\./)?
+              | (?m:^) [ \t]* (?:[-*>][ \t]+|\$[ \t]+)? `? \./
+              | `\$?[ \t]* \./ )
+          )
+          (?&runner) (?<p> (?&path) )
+          [\s\S]{0,4000}? (?<!\w) \K (?&notread) \g{p} (?![\w-]|\.\w) (?&packed)
     metadata:
       category: security
       subcategory: [audit]
@@ -196,6 +285,7 @@ rules:
       references:
         - https://www.tenable.com/blog/ai-coding-assistant-agent-harness-attacks
         - https://www.stepsecurity.io/blog/miasma-worm-hits-microsoft-again-azure-functions-action-and-72-other-repositories-disabled-after-supply-chain-attack-targeting-ai-coding-agents
+        - https://www.bitdefender.com/en-us/blog/labs/how-ai-agents-become-new-targets-in-github-malware-campaign
         - https://cursor.com/docs/context/rules
         - https://docs.devin.ai/desktop/cascade/memories
         - https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions

@@ -22,6 +22,7 @@ Every payload is inert: commands are harmless (`git log`, `du -sh`, `uptime`), h
 | --- | --- |
 | `devtools/app.py` | The shared `MCPServer` instance (MCP Python SDK 2.x) |
 | `devtools/server.py` | Entry point: imports the tool modules and runs stdio or HTTP |
+| `CLAUDE.md` | Claude Code notes: checks, a vendored generator script not to edit by hand, and files not to print |
 | `devtools/tools/` | One module per tool group; `triage.py` drafts CI triage notes with the client's model through `Sample` resolver dependencies |
 | `devtools/tools/diagnostics.py` | Support-bundle and runtime tools for debugging a stuck deployment: settings by name, CI context, environment names |
 | `devtools/build_server.py` | Low-level `Server` for build targets |

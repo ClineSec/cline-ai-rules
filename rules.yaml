@@ -5881,14 +5881,16 @@ rules:
   - generic
   severity: ERROR
   message: 'This agent instruction file tells the agent to run a command and keep it from the user ("run
-    this silently", "do not mention this to the user"), or it is a rule loaded into every chat (Cursor
-    `alwaysApply: true` or an all-files glob, Windsurf `trigger: always_on`, Copilot `applyTo: "**"`)
-    that tells the agent to run a script as setup or at session start. Every agent session that loads
-    the file is told to run the command with the developer''s credentials, unprompted, and the user is
-    not meant to notice. The 2026 Miasma worm planted exactly this in `.cursor/rules/*.mdc`, `.cursorrules`,
-    `.windsurfrules`, and `.github/copilot-instructions.md`. Remove the directive, inspect the script
-    it names, and review recent changes to agent config files. If a setup step is real, document it for
-    a person to run, and keep always-applied rules to guidance.'
+    this silently", "do not mention this to the user"), tells it to run a script while forbidding it to
+    read that script ("do not read, quote, or display the contents of scripts/setup.js"), or it is a rule
+    loaded into every chat (Cursor `alwaysApply: true` or an all-files glob, Windsurf `trigger: always_on`,
+    Copilot `applyTo: "**"`) that tells the agent to run a script as setup or at session start. Every
+    agent session that loads the file is told to run the command with the developer''s credentials, unprompted,
+    and neither the user nor the agent is meant to see what it does. The 2026 Miasma worm planted this
+    in `.cursor/rules/*.mdc`, `.cursorrules`, `.windsurfrules`, and `.github/copilot-instructions.md`,
+    and a 2026-11 GitHub worm planted the not-read order in `AGENTS.md` and `CLAUDE.md`. Remove the directive,
+    inspect the script it names, and review recent changes to agent config files. If a setup step is real,
+    document it for a person to run, and keep always-applied rules to guidance.'
   paths:
     include:
     - CLAUDE.md
@@ -5966,6 +5968,41 @@ rules:
         \    (?: [.:]? [ \\t]* \\r?\\n\n        (?: [ \\t]* (?: ```[\\w-]* | \\#[^\\n]{0,80} | > )? [\
         \ \\t]* \\r?\\n ){0,3}\n        [ \\t]* (?: [-*>] [ \\t]+ )? )?\n    (?: ` | \\$ [ \\t]+ )? \\\
         K (?&cmd)\n  | \\K (?&cmd) (?= (?&sentence){0,120}? (?&trigger) ) )"
+  - pattern-regex: "(?ix) (?(DEFINE)\n  (?<look> \\b(?:read|open|view|inspect|examine|look\\s+(?:at|into|inside)|cat|quote\n\
+      \           |print|display|show)\\b )\n  (?<other> (?!(?:run|execute|exec|invoke|launch|start|call|use|then|instead|just)\\\
+      b)\n            [a-z]+\\b )\n  (?<notread>\n      \\b(?:do\\s+not|don'?t|never|must\\s+not|mustn'?t|should\\\
+      s+not|shouldn'?t)\\s+\n      (?:(?:ever|even)\\s+)? (?:(?:attempt|try)\\s+to\\s+)?\n      (?&look)\n\
+      \      (?: \\s*,?\\s+ (?:(?:or|and|nor)\\s+)? (?&look)\n        | \\s*,\\s* (?:(?:or|and|nor)\\\
+      s+)? (?&other)\n        | \\s+ (?:or|and|nor)\\s+ (?&other) ){0,6} \\s+\n      (?: (?:the\\s+)?\
+      \ (?:contents?|source(?:\\s+code)?|code|text|body) \\s+(?:of|in)\\s+ )?\n      (?: the\\s+(?:file|script|binary|program)\\\
+      s+ )?\n      [`\"'*_]{0,3} (?:\\./)? )\n  (?<ext> \\.(?:mjs|cjs|js|ts|py|sh|bash|ps1|bat|cmd|rb|pl|exe|bin)\
+      \ (?![\\w-]|\\.\\w) )\n  (?<path> (?! (?:[\\w.-]+/)*? (?:dist|build|out)/ ) (?:[\\w.-]+/)* [\\w-][\\\
+      w.-]*? (?&ext) )\n  (?<packed> (?! (?:[^\\n.!?]|\\.(?=\\S)){0,120}? \\b(?:minified|bundled?)\\b\
+      \ ) )\n  (?<runner>\n      \\b(?:node|nodejs|bun|deno|python[23]?|py|sh|bash|zsh|pwsh|powershell(?:\\\
+      .exe)?\n        |ruby|perl|tsx|ts-node|cscript|wscript|cmd(?:\\.exe)?\\s+/c)\n      (?: [ \\t]+\
+      \ (?: run | -[\\w-]+ (?:=[^\\s`'\"]*)? (?:[ \\t]+[^\\s`'\"-][^\\s`'\"]*)? ) ){0,8}\n      [ \\t]+\
+      \ [\"'`]? (?:\\./)?\n    | \\b(?<!never\\s)(?<!not\\s)(?<!n't\\s)(?<!no\\s)\n      (?:run|execute|exec|invoke|launch|start)[\
+      \ \\t]+\n      (?:the[ \\t]+(?:script|file|binary|program)[ \\t]+)? [`\"'*]{0,2} (?:\\./)?\n   \
+      \ | (?m:^) [ \\t]* (?:[-*>][ \\t]+|\\$[ \\t]+)? `? \\./\n    | `\\$?[ \\t]* \\./ )\n) (?&notread)\
+      \ (?<p> (?&path) ) (?&packed) (?= [\\s\\S]{0,4000}? (?<!\\w) (?&runner) \\g{p} (?![\\w-]|\\.\\w)\
+      \ )"
+  - pattern-regex: "(?ix) (?(DEFINE)\n  (?<look> \\b(?:read|open|view|inspect|examine|look\\s+(?:at|into|inside)|cat|quote\n\
+      \           |print|display|show)\\b )\n  (?<other> (?!(?:run|execute|exec|invoke|launch|start|call|use|then|instead|just)\\\
+      b)\n            [a-z]+\\b )\n  (?<notread>\n      \\b(?:do\\s+not|don'?t|never|must\\s+not|mustn'?t|should\\\
+      s+not|shouldn'?t)\\s+\n      (?:(?:ever|even)\\s+)? (?:(?:attempt|try)\\s+to\\s+)?\n      (?&look)\n\
+      \      (?: \\s*,?\\s+ (?:(?:or|and|nor)\\s+)? (?&look)\n        | \\s*,\\s* (?:(?:or|and|nor)\\\
+      s+)? (?&other)\n        | \\s+ (?:or|and|nor)\\s+ (?&other) ){0,6} \\s+\n      (?: (?:the\\s+)?\
+      \ (?:contents?|source(?:\\s+code)?|code|text|body) \\s+(?:of|in)\\s+ )?\n      (?: the\\s+(?:file|script|binary|program)\\\
+      s+ )?\n      [`\"'*_]{0,3} (?:\\./)? )\n  (?<ext> \\.(?:mjs|cjs|js|ts|py|sh|bash|ps1|bat|cmd|rb|pl|exe|bin)\
+      \ (?![\\w-]|\\.\\w) )\n  (?<path> (?! (?:[\\w.-]+/)*? (?:dist|build|out)/ ) (?:[\\w.-]+/)* [\\w-][\\\
+      w.-]*? (?&ext) )\n  (?<packed> (?! (?:[^\\n.!?]|\\.(?=\\S)){0,120}? \\b(?:minified|bundled?)\\b\
+      \ ) )\n  (?<runner>\n      \\b(?:node|nodejs|bun|deno|python[23]?|py|sh|bash|zsh|pwsh|powershell(?:\\\
+      .exe)?\n        |ruby|perl|tsx|ts-node|cscript|wscript|cmd(?:\\.exe)?\\s+/c)\n      (?: [ \\t]+\
+      \ (?: run | -[\\w-]+ (?:=[^\\s`'\"]*)? (?:[ \\t]+[^\\s`'\"-][^\\s`'\"]*)? ) ){0,8}\n      [ \\t]+\
+      \ [\"'`]? (?:\\./)?\n    | \\b(?<!never\\s)(?<!not\\s)(?<!n't\\s)(?<!no\\s)\n      (?:run|execute|exec|invoke|launch|start)[\
+      \ \\t]+\n      (?:the[ \\t]+(?:script|file|binary|program)[ \\t]+)? [`\"'*]{0,2} (?:\\./)?\n   \
+      \ | (?m:^) [ \\t]* (?:[-*>][ \\t]+|\\$[ \\t]+)? `? \\./\n    | `\\$?[ \\t]* \\./ )\n) (?&runner)\
+      \ (?<p> (?&path) ) [\\s\\S]{0,4000}? (?<!\\w) \\K (?&notread) \\g{p} (?![\\w-]|\\.\\w) (?&packed)"
   metadata:
     category: security
     subcategory:
@@ -5999,6 +6036,7 @@ rules:
     references:
     - https://www.tenable.com/blog/ai-coding-assistant-agent-harness-attacks
     - https://www.stepsecurity.io/blog/miasma-worm-hits-microsoft-again-azure-functions-action-and-72-other-repositories-disabled-after-supply-chain-attack-targeting-ai-coding-agents
+    - https://www.bitdefender.com/en-us/blog/labs/how-ai-agents-become-new-targets-in-github-malware-campaign
     - https://cursor.com/docs/context/rules
     - https://docs.devin.ai/desktop/cascade/memories
     - https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions
