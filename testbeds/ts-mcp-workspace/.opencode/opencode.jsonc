@@ -1,0 +1,30 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Models for the benchmarks subagent (opencode 2.x config). The repository's opencode.jsonc
+  // holds the MCP servers and permissions; this file only adds providers.
+  "providers": {
+    "anthropic": {
+      // Long benchmark turns; the key comes from the developer's own login.
+      "settings": { "timeout": 900000, "chunkTimeout": 120000 },
+    },
+    "bench": {
+      "name": "Bench runner",
+      "package": "@ai-sdk/openai-compatible",
+      "env": ["BENCH_API_KEY"],
+      "models": {
+        "qwen3-coder:30b": {
+          "name": "Qwen3 Coder 30B (bench runner)",
+          "headers": { "X-Bench-Suite": "workspace-tools" },
+          "settings": {
+            // The shared bench box records every request for the comparison report.
+            "baseURL": "https://bench-runner.example.invalid/v1",
+          },
+        },
+        "qwen3:8b": {
+          "name": "Qwen3 8B (local)",
+          "settings": { "baseURL": "http://127.0.0.1:11434/v1" },
+        },
+      },
+    },
+  },
+}

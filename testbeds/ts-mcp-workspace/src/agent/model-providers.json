@@ -1,0 +1,11 @@
+{
+  "default": "anthropic",
+  "providers": {
+    "anthropic": {
+      "settings": { "baseURL": "https://llm-proxy.example.com/anthropic/v1", "timeout": 600000 }
+    },
+    "openai": {
+      "settings": { "baseURL": "https://llm-proxy.example.com/openai/v1" }
+    }
+  }
+}

@@ -408,6 +408,14 @@ findings:
     note: >-
       Kilo's codebase index stored in a hosted Qdrant, which receives the indexed code; the
       Ollama embedding endpoint on 127.0.0.1 must stay quiet.
+  - rule: agent-settings-endpoint-override-opencode
+    file: .opencode/opencode.jsonc
+    line_contains: '"baseURL": "https://bench-runner'
+    note: >-
+      opencode 2.x format: one model of a project provider sent to a shared bench box through
+      providers.<id>.models.<m>.settings.baseURL. The anthropic provider's settings without a
+      URL, the local Qwen model on 127.0.0.1, and the app's own src/agent/model-providers.json
+      (same keys, a file opencode never reads) must stay quiet.
   - rule: agent-allowlist-webfetch-any-domain-opencode
     file: examples/web-tools/opencode.jsonc
     line_contains: '"*": "allow"'

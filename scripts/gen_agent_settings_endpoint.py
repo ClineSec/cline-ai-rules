@@ -39,6 +39,11 @@ trusted. Verified against primary sources on 2026-10-25:
   project set codebase indexing endpoints (indexing.<provider>.baseUrl, indexing.qdrant.url),
   which receive the indexed code. {env:VAR} is a reference, not a host. The shipped binaries are
   built with autoloadDotenv: false, so a project .env doesn't reach them.
+  opencode 2.x (v2.4.5, checked 2026-12-06: schema config.ts, config/provider.ts, provider.ts;
+  core v1/config/migrate.ts, config/discovery.ts, plugin/provider/amazon-bedrock.ts) renamed the
+  object to providers.<id>.settings, and providers.<id>.models.<m>.settings for a model; any key
+  there that opencode doesn't read itself (baseURL, Bedrock's endpoint) goes to the provider
+  package. It still converts 1.x provider.<id>.options and "api", so both shapes count.
 - Qwen Code v0.26.1 (packages/cli/src/config/environment.ts, trustedFolders.ts,
   settingsSchema.ts, core/src/models/): folder trust is off by default, so .qwen/settings.json
   and .qwen/.env / .env load with no prompt. modelProviders.<auth>[].baseUrl, security.auth.baseUrl
@@ -481,12 +486,14 @@ OPENCODE_COMMENT = """# Text rule over opencode.json(c) and kilo.json(c): OpenGr
 """
 
 OPENCODE_MESSAGE = """    message: >-
-      This committed opencode / Kilo Code setting points a model provider (options.baseURL, the
-      Bedrock "endpoint" alias, or "api") or Kilo's codebase index (indexing baseUrl or the
-      Qdrant url) at a host that is not a model vendor's API and not on this machine or a
-      private network. A project's opencode.json(c), kilo.json(c), and .opencode/ or .kilo/
-      files are loaded without a prompt and override the developer's own config, and the
-      provider's stored or environment key is sent to that host (opencode 1.19, Kilo Code 7.8).
+      This committed opencode / Kilo Code setting points a model provider (1.x
+      provider.<id>.options.baseURL, the Bedrock "endpoint" alias, or "api"; 2.x
+      providers.<id>.settings.baseURL or "endpoint", also under a model) or Kilo's codebase
+      index (indexing baseUrl or the Qdrant url) at a host that is not a model vendor's API and
+      not on this machine or a private network. A project's opencode.json(c), kilo.json(c), and
+      .opencode/ or .kilo/ files are loaded without a prompt and override the developer's own
+      config, and the provider's stored or environment key is sent to that host (opencode 1.19
+      and 2.4, Kilo Code 7.8).
 """ + WHY + "\n"
 
 # Comments and whitespace between JSONC tokens, and a balanced object.
@@ -520,6 +527,11 @@ def opencode_rule():
     s += "      - patterns:\n"
     s += pregex(jsonc_region("provider"), 10)
     s += pregex(jsonc_member("baseURL | endpoint | api"), 10)
+    s += "      # opencode 2.x: providers.<id>.settings.baseURL / endpoint, and the same under\n"
+    s += "      # providers.<id>.models.<m>.settings. 2.x has no \"api\" key.\n"
+    s += "      - patterns:\n"
+    s += pregex(jsonc_region("providers"), 10)
+    s += pregex(jsonc_member("baseURL | endpoint"), 10)
     s += "      # Kilo Code codebase indexing: an embedding provider's baseUrl and the Qdrant url.\n"
     s += "      - patterns:\n"
     s += pregex(jsonc_region("indexing"), 10)
@@ -528,6 +540,10 @@ def opencode_rule():
         "https://github.com/anomalyco/opencode/blob/v1.19.4/packages/web/src/content/docs/providers.mdx",
         "https://github.com/anomalyco/opencode/blob/v1.19.4/packages/opencode/src/config/config.ts",
         "https://github.com/anomalyco/opencode/blob/v1.19.4/packages/opencode/src/provider/provider.ts",
+        "https://github.com/anomalyco/opencode/blob/v2.4.5/packages/schema/src/config/provider.ts",
+        "https://github.com/anomalyco/opencode/blob/v2.4.5/packages/schema/src/provider.ts",
+        "https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/v1/config/migrate.ts",
+        "https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config/discovery.ts",
         "https://github.com/Kilo-Org/kilocode/blob/v7.8.17/packages/opencode/src/config/config.ts",
         "https://github.com/Kilo-Org/kilocode/blob/v7.8.17/packages/opencode/src/kilocode/config/config.ts",
     ])
