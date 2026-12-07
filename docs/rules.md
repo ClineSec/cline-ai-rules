@@ -116,6 +116,7 @@ Every rule in the pack, grouped by what it scans.
 | [`mcp-server-bind-all-interfaces-config`](../rules/python/authentication/mcp-server-bind-all-interfaces-config.yaml) | regex | INFO | LLM03:2026 | ASI03 | MCP07:2025, MCP09:2025 |
 | [`mcp-server-bind-all-interfaces-config-compose`](../rules/python/authentication/mcp-server-bind-all-interfaces-config-compose.yaml) | yaml | WARNING | LLM03:2026 | ASI03 | MCP07:2025, MCP09:2025 |
 | [`mcp-server-bind-all-interfaces-config-docker-run`](../rules/python/authentication/mcp-server-bind-all-interfaces-config-docker-run.yaml) | regex | WARNING | LLM03:2026 | ASI03 | MCP07:2025, MCP09:2025 |
+| [`mcp-server-bind-all-interfaces-config-fast-agent-shell`](../rules/python/authentication/mcp-server-bind-all-interfaces-config-fast-agent-shell.yaml) | regex | ERROR | LLM03:2026 | ASI03, ASI05 | MCP07:2025, MCP09:2025 |
 | [`mcp-server-bind-all-interfaces-config-fastmcp-json`](../rules/python/authentication/mcp-server-bind-all-interfaces-config-fastmcp-json.yaml) | json | INFO | LLM03:2026 | ASI03 | MCP07:2025, MCP09:2025 |
 | [`mcp-server-bind-all-interfaces-config-py`](../rules/python/authentication/mcp-server-bind-all-interfaces-config-py.yaml) | python | INFO | LLM03:2026 | ASI03 | MCP07:2025, MCP09:2025 |
 | [`mcp-server-bind-all-interfaces-config-ts`](../rules/typescript/authentication/mcp-server-bind-all-interfaces-config-ts.yaml) | typescript, javascript | INFO | LLM03:2026 | ASI03 | MCP07:2025, MCP09:2025 |

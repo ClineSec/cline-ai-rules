@@ -238,6 +238,11 @@ SHARED_PATHS = {
         "mcp-server-bind-all-interfaces-config-docker-run",
         "vector-db-published-without-auth-docker-run",
     ),
+    # Scripts, Makefiles, Procfiles, CI files, and systemd units that start an MCP server.
+    "MCP server start scripts": (
+        "mcp-server-bind-all-interfaces-config",
+        "mcp-server-bind-all-interfaces-config-fast-agent-shell",
+    ),
 }
 # Regex rules that share a block of named groups (between the begin and end marker comments)
 # keep it identical; build.py fails when the copies differ.
@@ -259,6 +264,16 @@ SHARED_REGEX = {
     "docker run command start": (
         "mcp-server-bind-all-interfaces-config-docker-run",
         "vector-db-published-without-auth-docker-run",
+    ),
+    # fast-agent serve parsing and the FAST_AGENT_SERVE_OAUTH stand-down: the INFO branch
+    # without --shell and the ERROR sibling with it.
+    "fast-agent serve command": (
+        "mcp-server-bind-all-interfaces-config",
+        "mcp-server-bind-all-interfaces-config-fast-agent-shell",
+    ),
+    "fast-agent OAuth setting": (
+        "mcp-server-bind-all-interfaces-config",
+        "mcp-server-bind-all-interfaces-config-fast-agent-shell",
     ),
     # Kubernetes Service exposure: LoadBalancer / NodePort, internal load balancers, source ranges.
     "kubernetes exposure groups": (

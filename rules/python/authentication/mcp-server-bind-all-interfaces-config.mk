@@ -28,3 +28,11 @@ serve-stdio:
 help:
 	# ok: mcp-server-bind-all-interfaces-config
 	@echo "make serve-lan  runs fastmcp run $(SERVER) --host 0.0.0.0 for the team"
+
+serve-agent-lan:
+	# ruleid: mcp-server-bind-all-interfaces-config
+	uv run fast-agent serve --instruction agent.md --host 0.0.0.0 --port $(PORT)
+
+serve-agent:
+	# ok: mcp-server-bind-all-interfaces-config
+	uv run fast-agent serve --instruction agent.md --port $(PORT)

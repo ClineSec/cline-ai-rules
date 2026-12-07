@@ -79,3 +79,49 @@ docker run --rm example-org/repo-tools-mcp fastmcp run server.py --host 0.0.0.0
 docker run --rm example-org/repo-tools-mcp sh -c "fastmcp run server.py --host 0.0.0.0"
 # ok: mcp-server-bind-all-interfaces-config
 gcloud run deploy repo-tools --set-env-vars FASTMCP_HOST=0.0.0.0 --image example-org/repo-tools-mcp
+
+# fast-agent serve: an agent exposed as an MCP or A2A server. Without --shell it is reported
+# here; with --shell or -x by mcp-server-bind-all-interfaces-config-fast-agent-shell.
+# ruleid: mcp-server-bind-all-interfaces-config
+fast-agent serve --host 0.0.0.0 --port 8080 --instruction ./agent.md
+# ruleid: mcp-server-bind-all-interfaces-config
+fast-agent serve --host :: --transport http
+# ruleid: mcp-server-bind-all-interfaces-config
+uvx fast-agent-mcp@0.10.80 serve --model haiku --transport=a2a --host=0.0.0.0
+# ruleid: mcp-server-bind-all-interfaces-config
+uvx --from fast-agent-mcp fast-agent serve --host "[::]" --no-shell
+# ruleid: mcp-server-bind-all-interfaces-config
+uv run fast-agent-mcp serve --host "${AGENT_HOST:-0.0.0.0}" --port "$PORT"
+# ruleid: mcp-server-bind-all-interfaces-config
+pipx run --spec fast-agent-mcp fast-agent serve --host 0.0.0.0
+# ruleid: mcp-server-bind-all-interfaces-config
+.venv/bin/python -m fast_agent.cli serve --host 0.0.0.0
+# An empty FAST_AGENT_SERVE_OAUTH leaves OAuth off.
+# ruleid: mcp-server-bind-all-interfaces-config
+FAST_AGENT_SERVE_OAUTH= fast-agent serve --host 0.0.0.0
+# ruleid: mcp-server-bind-all-interfaces-config
+cd agents && FAST_AGENT_SERVE_OAUTH="" nohup fast-agent serve --host 0.0.0.0 &
+# ok: mcp-server-bind-all-interfaces-config
+fast-agent serve --shell --host 0.0.0.0
+# ok: mcp-server-bind-all-interfaces-config
+fast-agent serve -x --host 0.0.0.0
+# ok: mcp-server-bind-all-interfaces-config
+fast-agent serve --host 127.0.0.1
+# ok: mcp-server-bind-all-interfaces-config
+fast-agent serve --host localhost --port 8080
+# ok: mcp-server-bind-all-interfaces-config
+fast-agent serve --instruction ./agent.md
+# ok: mcp-server-bind-all-interfaces-config
+fast-agent serve --transport stdio --host 0.0.0.0
+# ok: mcp-server-bind-all-interfaces-config
+fast-agent serve --transport=acp --host 0.0.0.0
+# ok: mcp-server-bind-all-interfaces-config
+fast-agent go --host 0.0.0.0
+# ok: mcp-server-bind-all-interfaces-config
+fast-agent-acp --host 0.0.0.0
+# ok: mcp-server-bind-all-interfaces-config
+echo "share it with: fast-agent serve --host 0.0.0.0"
+# ok: mcp-server-bind-all-interfaces-config
+# fast-agent serve --host 0.0.0.0
+# ok: mcp-server-bind-all-interfaces-config
+docker run --rm -p 8000:8000 example-org/agent fast-agent serve --host 0.0.0.0

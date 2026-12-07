@@ -25,3 +25,9 @@ jobs:
       - name: Explain
         # ok: mcp-server-bind-all-interfaces-config
         run: echo "the server binds FASTMCP_HOST=0.0.0.0 in CI"
+      - name: Serve the review agent
+        # ruleid: mcp-server-bind-all-interfaces-config
+        run: uvx fast-agent-mcp serve --transport http --host '::' &
+      - name: Serve the review agent locally
+        # ok: mcp-server-bind-all-interfaces-config
+        run: uvx fast-agent-mcp serve --transport http &

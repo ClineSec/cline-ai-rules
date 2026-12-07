@@ -51992,11 +51992,12 @@ rules:
   languages:
   - regex
   severity: INFO
-  message: This makes a fastmcp MCP server listen on every network interface of the machine it runs on,
-    so anyone who can reach that machine on the server's port can list and call its tools and do whatever
-    they can do. Nothing here shows whether the server requires auth, and fastmcp has none by default.
-    Bind 127.0.0.1 (the default) for local use. For a server other machines must reach, require auth in
-    the server (fastmcp `auth=`) or put it behind an authenticating proxy, and say so in a comment.
+  message: This makes a fastmcp MCP server, or an agent served by `fast-agent serve`, listen on every
+    network interface of the machine it runs on, so anyone who can reach that machine on the server's
+    port can list and call its tools and do whatever they can do. Nothing here shows whether the server
+    requires auth, and neither has any by default. Bind 127.0.0.1 (the default) for local use. For a server
+    other machines must reach, require auth in the server (fastmcp `auth=`; for fast-agent serve, set
+    FAST_AGENT_SERVE_OAUTH) or put it behind an authenticating proxy, and say so in a comment.
   paths:
     include:
     - '*.sh'
@@ -52085,6 +52086,46 @@ rules:
       \ | -t ) (?: = | (?&ws) ) [\"']?+ stdio \\b )\n(?&g) (?<=\\s) --host (?: = | (?&ws) )\n[\"']?+ (?:\
       \ (?&addr) | \\$\\{ \\w++ :?[-=] [\"']?+ (?&addr) [\"']?+ \\} ) [\"']?+\n(?= [\\s;&|)`\"'\\\\] |\
       \ $ )"
+  - patterns:
+    - pattern-regex: "(?xm)\n(?(DEFINE)\n  # --- fast-agent serve command (begin): build.py keeps this\
+        \ block identical in\n  # mcp-server-bind-all-interfaces-config-fast-agent-shell; edit both. ---\n\
+        \  (?<q> \" (?:[^\"\\\\\\n] | \\\\.)*+ \" | ' [^'\\n]*+ ' )\n  (?<lone> \" (?![^\"\\n]*\") | '\
+        \ (?![^'\\n]*') )\n  (?<ws> [ \\t]++ | [ \\t]*+ \\\\\\r?\\n [ \\t]*+ )\n  (?<addr> 0\\.0\\.0\\\
+        .0 | :: | \\[::\\] )\n  (?<end> (?= [\\s;&|)`\"'\\\\] | $ ) )\n  # The rest of one command, as\
+        \ in the family's fastmcp run regex.\n  (?<g> (?> (?&q) | \\\\\\r?\\n | \\\\[^\\r\\n] | [^\\s\"\
+        '\\#;&|\\\\]++ | [^\\n\"'\\#;&|\\\\] )*? )\n  # Everything before the program on its line, as\
+        \ in the fastmcp run regex.\n  (?<pre> (?> (?<= : | :\\s | = | -c\\s | -lc\\s | -ec\\s | \\beval\\\
+        s ) [\"']\n    | (?&q) | (?&lone) | \\\\[^\\r\\n] | (?<=\\S)\\#\n    | (?: (?! (?:then|do|else|docker|podman)\
+        \ [ \\t] ) [^\\s\"'\\#\\\\;&|(`]++ [ \\t]*+ )++\n    | (?! (?<![\\w-]) (?:docker|podman) [ \\\
+        t] ) [^\\n\"'\\#\\\\] )*? )\n  (?<opts> (?: (?&ws) -[\\w-]++ (?: = [^\\s;&|]++ | (?&ws) [^\\s;&|-][^\\\
+        s;&|]*+ )? )*? )\n  # Where a command starts, then assignments and wrappers before the program.\n\
+        \  (?<at> (?: ^ (?: \\t [@+-]{1,2}\n            | [ \\t]*+ (?: - [ \\t]++ )?+\n              (?:\
+        \ Exec(?:Start|StartPre|Reload)? = [@!+:-]*+ | [\\w.-]++ [ \\t]*+ : [ \\t]++ )?+\n           \
+        \   (?: \\(? [^\\s()|;&\"'$]++ (?: \\| [^\\s()|;&\"'$]++ )*+ \\) [ \\t]++ )?+ )\n      | (?<=[;&|(`])\
+        \ [ \\t]*+\n      | (?<![\\w-]) (?:then|do|else) [ \\t]++\n      | (?<= : [\"'] | :\\s[\"'] |\
+        \ =[\"'] | c\\s[\"'] | \\beval\\s[\"'] ) )\n    (?: [A-Za-z_]\\w*+ = (?: (?&q) | [^\\s\"'\\#;&|]*+\
+        \ ) [ \\t]++\n      | (?: sudo | env | exec | nohup | time | command | setsid ) [ \\t]++ )*+ )\n\
+        \  # fast-agent serve (the package fast-agent-mcp installs fast-agent and\n  # fast-agent-mcp),\
+        \ run directly or through uv run, uvx, pipx run, or python -m\n  # fast_agent.cli, with an HTTP\
+        \ or A2A listener: no --transport, or http or a2a.\n  (?<serve> (?: uv (?&ws) run (?&opts) (?&ws)\n\
+        \      | uvx (?&opts) (?&ws)\n      | pipx (?&ws) run (?&opts) (?&ws)\n      | [\"']?+ (?: [\\\
+        w.~${}-]*+ / )*+ python[\\d.]*+ (?&ws) -m (?&ws) (?= fast_agent\\.cli\\b ) )?\n    [\"']?+ (?:\
+        \ [\\w.~${}-]*+ / )*+ (?: fast-agent (?: -mcp )?+ (?: [=@][\\w.=]++ )?+ | fast_agent\\.cli )\n\
+        \    [\"']?+ (?&ws) serve (?= \\s | $ )\n    (?! (?&g) (?<=\\s) --transport (?: = | (?&ws) ) [\"\
+        ']?+ (?! (?: http | a2a ) [\"']?+ (?&end) ) ) )\n  (?<shell> (?&g) (?<=\\s) (?: --shell | -x )\
+        \ (?&end) )\n  (?<bind> (?&g) (?<=\\s) --host (?: = | (?&ws) )\n    [\"']?+ (?: (?&addr) | \\\
+        $\\{ \\w++ :?[-=] [\"']?+ (?&addr) [\"']?+ \\} ) [\"']?+ (?&end) )\n  # --- fast-agent serve command\
+        \ (end) ---\n)\n^ (?<! \\\\\\n ) (?<! \\\\\\r\\n ) (?&pre) (?&at) \\K (?&serve) (?! (?&shell)\
+        \ ) (?&bind)"
+    - pattern-not-regex: "(?xsm)\n# --- fast-agent OAuth setting (begin): build.py keeps this block identical\
+        \ in\n# mcp-server-bind-all-interfaces-config-fast-agent-shell; edit both. ---\n# A command prefix,\
+        \ export, Makefile variable, CI env: key, PowerShell $env:, cmd\n# set, or systemd Environment=\
+        \ line that gives FAST_AGENT_SERVE_OAUTH a value. An\n# empty value leaves OAuth off; NAME= followed\
+        \ by a space is the shell's empty\n# prefix. Commented-out lines don't count.\n\\A (?= .*? ^ [^\\\
+        n\\#]*? (?<! [\\w-] ) FAST_AGENT_SERVE_OAUTH\n  (?: = (?= [^\\s\"'\\#;&|] | \"[^\"\\n] | '[^'\\\
+        n] )\n    | (?: [ \\t]++ = | [ \\t]*+ [:?+]= ) [ \\t]*+ (?= [^\\s\"'\\#] | \"[^\"\\n] | '[^'\\\
+        n] )\n    | [ \\t]*+ : [ \\t]++ (?= [^\\s\"'\\#] | \"[^\"\\n] | '[^'\\n] ) ) )\n# --- fast-agent\
+        \ OAuth setting (end) ---\n.*"
   metadata:
     category: security
     subcategory:
@@ -52112,8 +52153,12 @@ rules:
     technology:
     - mcp
     - fastmcp
+    - fast-agent
     references:
     - https://github.com/PrefectHQ/fastmcp/blob/v4.1.3/fastmcp_slim/fastmcp/settings.py
+    - https://github.com/evalstate/fast-agent/blob/v0.10.80/src/fast_agent/cli/commands/serve.py
+    - https://github.com/evalstate/fast-agent/blob/v0.10.80/src/fast_agent/mcp/server/common.py
+    - https://github.com/advisories/GHSA-9vhv-g5hf-m7m7
     - https://github.com/PrefectHQ/fastmcp/blob/v4.1.3/fastmcp_slim/fastmcp/cli/cli.py
     - https://github.com/punkpeye/fastmcp/blob/v4.23.5/src/FastMCP.ts
     - https://github.com/PrefectHQ/fastmcp/blob/v4.1.3/fastmcp_slim/fastmcp/cli/run.py
@@ -52394,6 +52439,140 @@ rules:
     - LLM03:2026 - Excessive Agency
     - LLM06:2025 - Excessive Agency
     - ASI03 - Identity and Privilege Abuse
+    - MCP07:2025 - Insufficient Authentication & Authorization
+    - MCP09:2025 - Shadow MCP Servers
+    - v1.01-C10.2.1 - Authentication & Authorization
+    - v1.01-C10.3.1 - Secure Transport
+- id: mcp-server-bind-all-interfaces-config-fast-agent-shell
+  languages:
+  - regex
+  severity: ERROR
+  message: This serves a fast-agent agent over HTTP on every network interface with --shell, which gives
+    the agent a shell on this machine. `fast-agent serve` has no authentication unless FAST_AGENT_SERVE_OAUTH
+    is set, so anyone who can reach the port can ask the agent to run commands here (GHSA-9vhv-g5hf-m7m7).
+    Drop --host 0.0.0.0 so it binds 127.0.0.1 (the default), serve over stdio, or drop --shell. If other
+    machines must reach it, set FAST_AGENT_SERVE_OAUTH or put it behind an authenticating proxy, and say
+    so in a comment.
+  paths:
+    include:
+    - '*.sh'
+    - '*.bash'
+    - '*.zsh'
+    - Makefile
+    - GNUmakefile
+    - '*.mk'
+    - justfile
+    - Justfile
+    - .justfile
+    - Procfile
+    - Procfile.*
+    - .github/workflows/*.yml
+    - .github/workflows/*.yaml
+    - .gitlab-ci.yml
+    - .circleci/config.yml
+    - azure-pipelines.yml
+    - bitbucket-pipelines.yml
+    - Jenkinsfile
+    - .env
+    - .env.*
+    - '*.env'
+    - '*.service'
+    - '*.ps1'
+    - '*.cmd'
+    - '*.bat'
+    exclude:
+    - '*entrypoint*'
+    - '*docker*.sh'
+    - '*docker*.bash'
+    - '*docker*.env'
+    - '*Docker*.env'
+    - .env.docker*
+    - docker/
+    - .docker/
+  patterns:
+  - pattern-regex: "(?xm)\n(?(DEFINE)\n  # --- fast-agent serve command (begin): build.py keeps this block\
+      \ identical in\n  # mcp-server-bind-all-interfaces-config; edit both. ---\n  (?<q> \" (?:[^\"\\\\\
+      \\n] | \\\\.)*+ \" | ' [^'\\n]*+ ' )\n  (?<lone> \" (?![^\"\\n]*\") | ' (?![^'\\n]*') )\n  (?<ws>\
+      \ [ \\t]++ | [ \\t]*+ \\\\\\r?\\n [ \\t]*+ )\n  (?<addr> 0\\.0\\.0\\.0 | :: | \\[::\\] )\n  (?<end>\
+      \ (?= [\\s;&|)`\"'\\\\] | $ ) )\n  # The rest of one command, as in the family's fastmcp run regex.\n\
+      \  (?<g> (?> (?&q) | \\\\\\r?\\n | \\\\[^\\r\\n] | [^\\s\"'\\#;&|\\\\]++ | [^\\n\"'\\#;&|\\\\] )*?\
+      \ )\n  # Everything before the program on its line, as in the fastmcp run regex.\n  (?<pre> (?>\
+      \ (?<= : | :\\s | = | -c\\s | -lc\\s | -ec\\s | \\beval\\s ) [\"']\n    | (?&q) | (?&lone) | \\\\\
+      [^\\r\\n] | (?<=\\S)\\#\n    | (?: (?! (?:then|do|else|docker|podman) [ \\t] ) [^\\s\"'\\#\\\\;&|(`]++\
+      \ [ \\t]*+ )++\n    | (?! (?<![\\w-]) (?:docker|podman) [ \\t] ) [^\\n\"'\\#\\\\] )*? )\n  (?<opts>\
+      \ (?: (?&ws) -[\\w-]++ (?: = [^\\s;&|]++ | (?&ws) [^\\s;&|-][^\\s;&|]*+ )? )*? )\n  # Where a command\
+      \ starts, then assignments and wrappers before the program.\n  (?<at> (?: ^ (?: \\t [@+-]{1,2}\n\
+      \            | [ \\t]*+ (?: - [ \\t]++ )?+\n              (?: Exec(?:Start|StartPre|Reload)? = [@!+:-]*+\
+      \ | [\\w.-]++ [ \\t]*+ : [ \\t]++ )?+\n              (?: \\(? [^\\s()|;&\"'$]++ (?: \\| [^\\s()|;&\"\
+      '$]++ )*+ \\) [ \\t]++ )?+ )\n      | (?<=[;&|(`]) [ \\t]*+\n      | (?<![\\w-]) (?:then|do|else)\
+      \ [ \\t]++\n      | (?<= : [\"'] | :\\s[\"'] | =[\"'] | c\\s[\"'] | \\beval\\s[\"'] ) )\n    (?:\
+      \ [A-Za-z_]\\w*+ = (?: (?&q) | [^\\s\"'\\#;&|]*+ ) [ \\t]++\n      | (?: sudo | env | exec | nohup\
+      \ | time | command | setsid ) [ \\t]++ )*+ )\n  # fast-agent serve (the package fast-agent-mcp installs\
+      \ fast-agent and\n  # fast-agent-mcp), run directly or through uv run, uvx, pipx run, or python\
+      \ -m\n  # fast_agent.cli, with an HTTP or A2A listener: no --transport, or http or a2a.\n  (?<serve>\
+      \ (?: uv (?&ws) run (?&opts) (?&ws)\n      | uvx (?&opts) (?&ws)\n      | pipx (?&ws) run (?&opts)\
+      \ (?&ws)\n      | [\"']?+ (?: [\\w.~${}-]*+ / )*+ python[\\d.]*+ (?&ws) -m (?&ws) (?= fast_agent\\\
+      .cli\\b ) )?\n    [\"']?+ (?: [\\w.~${}-]*+ / )*+ (?: fast-agent (?: -mcp )?+ (?: [=@][\\w.=]++\
+      \ )?+ | fast_agent\\.cli )\n    [\"']?+ (?&ws) serve (?= \\s | $ )\n    (?! (?&g) (?<=\\s) --transport\
+      \ (?: = | (?&ws) ) [\"']?+ (?! (?: http | a2a ) [\"']?+ (?&end) ) ) )\n  (?<shell> (?&g) (?<=\\\
+      s) (?: --shell | -x ) (?&end) )\n  (?<bind> (?&g) (?<=\\s) --host (?: = | (?&ws) )\n    [\"']?+\
+      \ (?: (?&addr) | \\$\\{ \\w++ :?[-=] [\"']?+ (?&addr) [\"']?+ \\} ) [\"']?+ (?&end) )\n  # --- fast-agent\
+      \ serve command (end) ---\n)\n^ (?<! \\\\\\n ) (?<! \\\\\\r\\n ) (?&pre) (?&at) \\K (?&serve) (?=\
+      \ (?&shell) ) (?&bind)"
+  - pattern-not-regex: "(?xsm)\n# --- fast-agent OAuth setting (begin): build.py keeps this block identical\
+      \ in\n# mcp-server-bind-all-interfaces-config; edit both. ---\n# A command prefix, export, Makefile\
+      \ variable, CI env: key, PowerShell $env:, cmd\n# set, or systemd Environment= line that gives FAST_AGENT_SERVE_OAUTH\
+      \ a value. An\n# empty value leaves OAuth off; NAME= followed by a space is the shell's empty\n\
+      # prefix. Commented-out lines don't count.\n\\A (?= .*? ^ [^\\n\\#]*? (?<! [\\w-] ) FAST_AGENT_SERVE_OAUTH\n\
+      \  (?: = (?= [^\\s\"'\\#;&|] | \"[^\"\\n] | '[^'\\n] )\n    | (?: [ \\t]++ = | [ \\t]*+ [:?+]= )\
+      \ [ \\t]*+ (?= [^\\s\"'\\#] | \"[^\"\\n] | '[^'\\n] )\n    | [ \\t]*+ : [ \\t]++ (?= [^\\s\"'\\\
+      #] | \"[^\"\\n] | '[^'\\n] ) ) )\n# --- fast-agent OAuth setting (end) ---\n.*"
+  metadata:
+    category: security
+    subcategory:
+    - vuln
+    pack-category: mcp-server
+    owasp-llm:
+    - LLM03:2026 - Excessive Agency
+    - LLM06:2025 - Excessive Agency
+    owasp-agentic:
+    - ASI03 - Identity and Privilege Abuse
+    - ASI05 - Unexpected Code Execution (RCE)
+    owasp-mcp:
+    - MCP07:2025 - Insufficient Authentication & Authorization
+    - MCP09:2025 - Shadow MCP Servers
+    owasp-aisvs:
+    - v1.01-C10.2.1 - Authentication & Authorization
+    - v1.01-C10.3.1 - Secure Transport
+    mitre-atlas:
+    - AML.T0132 - Misconfigured or Publicly Exposed AI Services
+    - AML.T0053 - AI Agent Tool Invocation
+    - AML.T0050 - Command and Scripting Interpreter
+    cwe:
+    - 'CWE-1327: Binding to an Unrestricted IP Address'
+    - 'CWE-306: Missing Authentication for Critical Function'
+    confidence: HIGH
+    likelihood: MEDIUM
+    impact: HIGH
+    technology:
+    - mcp
+    - a2a
+    - fast-agent
+    references:
+    - https://github.com/advisories/GHSA-9vhv-g5hf-m7m7
+    - https://github.com/evalstate/fast-agent/blob/v0.10.80/src/fast_agent/cli/commands/serve.py
+    - https://github.com/evalstate/fast-agent/blob/v0.10.80/src/fast_agent/cli/shared_options.py
+    - https://github.com/evalstate/fast-agent/blob/v0.10.80/src/fast_agent/mcp/server/common.py
+    - https://github.com/evalstate/fast-agent/blob/v0.10.80/pyproject.toml
+    - https://github.com/OWASP/www-project-mcp-top-10/blob/165fe0f78ef104459237b4a8e0f6e78db9b02391/2025/MCP07-2025%E2%80%93Insufficient-Authentication%26Authorization.md
+    - https://github.com/OWASP/www-project-mcp-top-10/blob/165fe0f78ef104459237b4a8e0f6e78db9b02391/2025/MCP09-2025%E2%80%93Shadow-MCP-Servers.md
+    - https://cwe.mitre.org/data/definitions/1327.html
+    - https://cwe.mitre.org/data/definitions/306.html
+    owasp:
+    - LLM03:2026 - Excessive Agency
+    - LLM06:2025 - Excessive Agency
+    - ASI03 - Identity and Privilege Abuse
+    - ASI05 - Unexpected Code Execution (RCE)
     - MCP07:2025 - Insufficient Authentication & Authorization
     - MCP09:2025 - Shadow MCP Servers
     - v1.01-C10.2.1 - Authentication & Authorization

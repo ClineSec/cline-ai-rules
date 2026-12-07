@@ -419,3 +419,18 @@ findings:
       The deprecated fastmcp.utilities.skills.sync_skills, reached through a module alias,
       writes every served skill into the home skills folder. list_skills on the line before
       only reads.
+  - rule: mcp-server-bind-all-interfaces-config
+    file: scripts/serve-agent.sh
+    line_contains: 'uv run --extra agent fast-agent serve --transport http --instruction "$instruction" \'
+    note: >-
+      The team branch serves the release-triage agent with fast-agent serve on every interface,
+      with no auth and --no-shell (INFO). The local branch (--shell, loopback default) and the
+      editor branch (stdio with --shell) stay quiet.
+  - rule: mcp-server-bind-all-interfaces-config-fast-agent-shell
+    file: scripts/serve-agent.sh
+    line_contains: "exec uv run --extra agent fast-agent serve \\"
+    note: >-
+      The ops branch adds -x and --host 0.0.0.0 on continuation lines: anyone on the network
+      can have the agent run commands on the on-call box. Reported once, as an ERROR, not also
+      by the INFO rule. deploy/agent-space-start.sh (same flags, FAST_AGENT_SERVE_OAUTH=hf
+      exported) and deploy/agent-entrypoint.sh (a container entrypoint) stay quiet.

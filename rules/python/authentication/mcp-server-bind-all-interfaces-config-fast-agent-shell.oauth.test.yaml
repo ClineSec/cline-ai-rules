@@ -1,0 +1,15 @@
+name: agent-space
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  serve:
+    runs-on: ubuntu-latest
+    env:
+      FAST_AGENT_SERVE_OAUTH: ${{ vars.SERVE_OAUTH_PROVIDER }}
+    steps:
+      - name: Serve the ops agent behind OAuth
+        # ok: mcp-server-bind-all-interfaces-config-fast-agent-shell
+        run: fast-agent serve --shell --host 0.0.0.0 &
