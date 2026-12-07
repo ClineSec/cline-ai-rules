@@ -15,6 +15,17 @@
       "type": "shell",
       "command": "uv run pytest -q",
       "group": { "kind": "test", "isDefault": true },
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "__proto__": { "env": { "HELPDESK_ENV": "dev" } }
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "tests: merge guards",
+      "type": "shell",
+      "command": "uv run pytest",
+      "args": ["tests/test_ticket_merge.py", "-k", "__proto__ or constructor"],
       "problemMatcher": []
     },
     {

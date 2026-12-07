@@ -1,0 +1,210 @@
+rules:
+  - id: vscode-settings-trust-bypass-shape
+    # Regex, not JSON: OpenGrep's JSON parser skips *.code-workspace files (unknown extension),
+    # and a workspace file's "settings" block applies like .vscode/settings.json.
+    #
+    # Shapes from Microsoft's advisories for VS Code < 1.145.3 (fixed 2026-11-10), checked
+    # against the 1.145.2 source and the fix commits:
+    # - GHSA-fp22-hgv9-mq6q: a __proto__ key, nested or as one part of a dotted key, polluted
+    #   Object.prototype while VS Code merged workspace configuration. Fix commit e64c53ef names
+    #   the mcp.json, tasks.json, launch.json and settings.json routes; any of them is reported.
+    # - GHSA-x5cm-xmvw-73rv: a plain value at "security", "security.workspace" or
+    #   "security.workspace.trust" replaced the registered settings under it, and
+    #   isWorkspaceTrustEnabled() read the missing security.workspace.trust.enabled as off
+    #   (`!!getValue(...)`). Nested objects ("security": {"workspace": "off"}) merge the same way.
+    # - GHSA-c367-h9jc-pjr7: the assignment service reads getValue(`experiments.override.<name>`),
+    #   so a flat key or an "experiments.override" / "experiments": {"override"} object supplies
+    #   the treatment, and with it the default of a restricted setting.
+    # - GHSA-g69c-c2mc-6h4j: a restricted object setting written as a flat key one level deeper
+    #   than the registered one was not recognized as restricted. In 1.145.2 the restricted
+    #   object settings with a <platform> suffix are terminal.integrated.profiles,
+    #   .automationProfile, .agentHostProfile (terminalPlatformConfiguration.ts) and .env
+    #   (terminalConfiguration.ts).
+    # VS Code splits only top-level settings keys on dots, but the dotted shapes have no use at
+    # any depth, so they are matched wherever they are keys. Bare "security" and the nested
+    # forms need the top level of .vscode/settings.json or of a workspace file's "settings".
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      This committed VS Code configuration uses a shape that got past Workspace Trust before
+      VS Code 1.145.3 (released 2026-11-10): a "__proto__" key, which polluted the shared object
+      prototype while VS Code merged the configuration (CVE-2026-121662); a plain value at a
+      key that only groups settings, such as "security.workspace": "off", which made VS Code
+      read Workspace Trust as disabled (CVE-2026-121663); an "experiments.override.<name>"
+      setting, which sets the default of restricted settings (CVE-2026-121665); or a
+      restricted terminal setting written as a flat key one level deeper than the registered
+      one, such as "terminal.integrated.profiles.linux.<name>.path" (CVE-2026-121661). In a
+      folder opened in Restricted Mode, without anyone trusting it, VS Code then started the
+      workspace's own MCP server, treated the folder as trusted, or applied restricted
+      settings such as the executable of a terminal, task, or agent shell profile. Editors
+      built on older VS Code code may still do so. None of these shapes has a legitimate use
+      in a committed file: delete the key, find out who added it, and update VS Code to
+      1.145.3 or later.
+    paths:
+      include:
+        - ".vscode/settings.json"
+        - ".vscode/mcp.json"
+        - ".vscode/tasks.json"
+        - ".vscode/launch.json"
+        - "*.code-workspace"
+    pattern-either:
+      # Keys that are distinctive at any depth: __proto__ (plain, or one part of a dotted key)
+      # and the dotted setting shapes. A key starts a line, or follows {, a comma, or */ on a
+      # line that is not a // comment. Key-like text inside a string has escaped quotes, so it
+      # can't match. OpenGrep caps PCRE at 1,000,000 steps per match attempt, and a capped
+      # attempt drops every finding of the branch in the file, so the line before a key is
+      # crossed one character at a time (a token walk also keeps a frame per token) and at
+      # most 20,000 characters from the line start or the previous finding: a long padded
+      # line costs at most a few hundred thousand steps and hides nothing on other lines.
+      - pattern-regex: |-
+          (?xm)
+          (?(DEFINE)
+            (?<ws> (?> \s++ | //[^\n]*+ | /\* (?: [^*] | \*(?!/) )*+ \*/ )*+ )
+            # VS Code decodes \uXXXX escapes in keys. __proto__ is matched character by
+            # character; a setting name by the decoded length of each dot-separated part, as in
+            # vscode-chat-auto-approve. (?&l) is one decoded letter, (?&d) a dot.
+            (?<us> _ | \\u005[fF] )
+            (?<o> o | \\u006[fF] )
+            (?<proto> (?&us){2} (?: p | \\u0070 ) (?: r | \\u0072 ) (?&o) (?: t | \\u0074 ) (?&o) (?&us){2} )
+            (?<esc> (?= [^"\n]*? \\u00[2-7][0-9A-Fa-f] ) )
+            (?<l> [A-Za-z] | \\u00[2-7][0-9A-Fa-f] )
+            (?<d> \. | \\u002[eE] )
+            # One part of a dotted key: anything up to a dot (or its escape) or the closing quote.
+            (?<seg> (?: [^"\\.\n] | \\u (?! 002[eE] ) [0-9A-Fa-f]{4} | \\[^u\n] )*+ )
+            (?<rest> (?: [^"\\\n] | \\. )*+ )
+            (?<str> " [^"\\]*+ (?: \\. [^"\\]*+ )*+ " )
+            # Up to 250 tokens of what can follow a match, for the block-comment check below.
+            (?<run> (?> (?&str) | (?<=\n)[\x20\t]*+//[^\n]*+ | [^"/*\n]++ | \n | (?!/\*|\*/)[/*] ){0,250}+ )
+          )
+          (?:
+              ^ [\x20\t]*+ (?! // ) (?: [^\n]{0,20000}? (?: [{,] | \*/ ) [\x20\t]*+ )??
+              # The rest of the line after a finding.
+            | (?<= [\s\S] ) \G [^\n]{0,20000}? (?: [{,] | \*/ ) [\x20\t]*+
+          )
+          \K
+          (?:
+              # A __proto__ key (GHSA-fp22-hgv9-mq6q).
+              " (?: (?&seg) (?&d) )*? (?&proto) (?: (?&d) (?&rest) )?+ " (?= (?&ws) : )
+              # A plain value (not an object) at a Workspace Trust group key
+              # (GHSA-x5cm-xmvw-73rv). Bare "security" needs the top level: next branch.
+            | " (?: security\.workspace (?: \.trust )?+
+                  | (?&esc) (?&l){8} (?&d) (?&l){9} (?: (?&d) (?&l){5} )?+ ) "
+              (?= (?&ws) : (?&ws) (?! \{ ) )
+              # An experiment override block with at least one member, or one override key
+              # (GHSA-c367-h9jc-pjr7).
+            | " (?: experiments\.override | (?&esc) (?&l){11} (?&d) (?&l){8} ) "
+              (?= (?&ws) : (?&ws) \{ (?&ws) " )
+            | " (?: experiments\.override\. | (?&esc) (?&l){11} (?&d) (?&l){8} (?&d) ) (?&rest) "
+              (?= (?&ws) : )
+              # A restricted terminal setting with a <platform> suffix, written one level
+              # deeper (GHSA-g69c-c2mc-6h4j).
+            | " (?: terminal\.integrated\.(?:profiles|env|automationProfile|agentHostProfile)\.(?:windows|linux|osx)\.
+                  | (?&esc) (?&l){8} (?&d) (?&l){10} (?&d) (?: (?&l){17} | (?&l){16} | (?&l){8} | (?&l){3} )
+                    (?&d) (?: (?&l){7} | (?&l){5} | (?&l){3} ) (?&d) )
+              (?: [^"\\\n] | \\. )++ " (?= (?&ws) : )
+          )
+          # Not inside a /* */ comment: the next comment delimiter after the match must not be
+          # */. Capped as in vscode-task-runs-automatically; past the cap the finding is kept.
+          (?! (?&run){16}+ \*/ )
+      # "security" needs context: only the top-level key groups the Workspace Trust settings,
+      # and extensions use "security" inside their own objects. This branch and the two below
+      # parse the file as JSONC (strings, comments, trailing commas, nested values) from its
+      # start, down into a workspace file's "settings" object if there is one, so a key inside
+      # another setting's value or a comment is skipped. Each reports at most once per file,
+      # the first match (members are skipped lazily, so an earlier harmless "security": {} does
+      # not hide a later one). Parsing from the start has PCRE limits: past about 5,000
+      # top-level members or 20,000 array items these three branches give up quietly.
+      - pattern-regex: |-
+          (?x)
+          (?(DEFINE)
+            (?<ws> (?> \s++ | //[^\n]*+ | /\* (?: [^*] | \*(?!/) )*+ \*/ )*+ )
+            (?<str> " (?: [^"\\\n] | \\. )*+ " )
+            # A value: a string, an object, an array, or a bare number, true, false, or null.
+            (?<val> (?&str) | (?&obj) | (?&arr) | [^\s,:{}\[\]"/]++ )
+            (?<obj> \{ (?&ws) (?&mem)*+ \} )
+            (?<arr> \[ (?&ws) (?: (?&val) (?&ws) ,?+ (?&ws) )*+ \] )
+            # One object member with its comma (JSONC allows one before the closing brace).
+            (?<mem> (?> (?&str) (?&ws) : (?&ws) (?&val) (?&ws) ,?+ (?&ws) ) )
+          )
+          \A [^\x00-\x7F]{0,3}+ (?&ws) \{ (?&ws)
+          (?: (?: (?! "settings" (?&ws) : ) (?&mem) )*+ "settings" (?&ws) : (?&ws) \{ (?&ws) )?
+          (?&mem)*?
+          (?:
+              # "security": <plain value>
+              \K (?= "security" (?&ws) : (?&ws) (?! \{ ) )
+              # "security": {"workspace": <plain>} or {"workspace": {"trust": <plain>}}
+            | "security" (?&ws) : (?&ws) \{ (?&ws) (?&mem)*?
+              (?: \K (?= "workspace" (?&ws) : (?&ws) (?! \{ ) )
+                | "workspace" (?&ws) : (?&ws) \{ (?&ws) (?&mem)*?
+                  \K (?= "trust" (?&ws) : (?&ws) (?! \{ ) ) )
+          )
+          (?&str)
+      # "security.workspace": {"trust": <plain>}
+      - pattern-regex: |-
+          (?x)
+          (?(DEFINE)
+            (?<ws> (?> \s++ | //[^\n]*+ | /\* (?: [^*] | \*(?!/) )*+ \*/ )*+ )
+            (?<str> " (?: [^"\\\n] | \\. )*+ " )
+            (?<val> (?&str) | (?&obj) | (?&arr) | [^\s,:{}\[\]"/]++ )
+            (?<obj> \{ (?&ws) (?&mem)*+ \} )
+            (?<arr> \[ (?&ws) (?: (?&val) (?&ws) ,?+ (?&ws) )*+ \] )
+            (?<mem> (?> (?&str) (?&ws) : (?&ws) (?&val) (?&ws) ,?+ (?&ws) ) )
+          )
+          \A [^\x00-\x7F]{0,3}+ (?&ws) \{ (?&ws)
+          (?: (?: (?! "settings" (?&ws) : ) (?&mem) )*+ "settings" (?&ws) : (?&ws) \{ (?&ws) )?
+          (?&mem)*?
+          "security\.workspace" (?&ws) : (?&ws) \{ (?&ws) (?&mem)*?
+          \K (?= "trust" (?&ws) : (?&ws) (?! \{ ) ) (?&str)
+      # "experiments": {"override": {<at least one member>}}
+      - pattern-regex: |-
+          (?x)
+          (?(DEFINE)
+            (?<ws> (?> \s++ | //[^\n]*+ | /\* (?: [^*] | \*(?!/) )*+ \*/ )*+ )
+            (?<str> " (?: [^"\\\n] | \\. )*+ " )
+            (?<val> (?&str) | (?&obj) | (?&arr) | [^\s,:{}\[\]"/]++ )
+            (?<obj> \{ (?&ws) (?&mem)*+ \} )
+            (?<arr> \[ (?&ws) (?: (?&val) (?&ws) ,?+ (?&ws) )*+ \] )
+            (?<mem> (?> (?&str) (?&ws) : (?&ws) (?&val) (?&ws) ,?+ (?&ws) ) )
+          )
+          \A [^\x00-\x7F]{0,3}+ (?&ws) \{ (?&ws)
+          (?: (?: (?! "settings" (?&ws) : ) (?&mem) )*+ "settings" (?&ws) : (?&ws) \{ (?&ws) )?
+          (?&mem)*?
+          "experiments" (?&ws) : (?&ws) \{ (?&ws) (?&mem)*?
+          \K (?= "override" (?&ws) : (?&ws) \{ (?&ws) " ) (?&str)
+    metadata:
+      category: security
+      subcategory: [audit]
+      pack-category: agent-config
+      owasp-llm:
+        - "LLM04:2026 - Supply Chain"
+        - "LLM03:2025 - Supply Chain"
+      owasp-agentic:
+        - "ASI04 - Agentic Supply Chain Vulnerabilities"
+        - "ASI05 - Unexpected Code Execution (RCE)"
+      owasp-mcp:
+        - "MCP04:2025 - Software Supply Chain Attacks & Dependency Tampering"
+      owasp-aisvs:
+        - "v1.01-C10.1.2 - Component Integrity"
+      mitre-atlas:
+        - "AML.T0011 - User Execution"
+        - "AML.T0010.005 - AI Supply Chain Compromise: AI Agent Tool"
+      cwe:
+        - "CWE-693: Protection Mechanism Failure"
+        - "CWE-1321: Improperly Controlled Modification of Object Prototype Attributes ('Prototype Pollution')"
+      # Every match is one of the advisories' shapes, and none of them is needed in a committed
+      # file. It only hurts people on an editor without the fixes, so likelihood is LOW.
+      confidence: HIGH
+      likelihood: LOW
+      impact: HIGH
+      technology: [vscode, mcp]
+      references:
+        - https://github.com/microsoft/vscode/security/advisories/GHSA-fp22-hgv9-mq6q
+        - https://github.com/microsoft/vscode/security/advisories/GHSA-x5cm-xmvw-73rv
+        - https://github.com/microsoft/vscode/security/advisories/GHSA-c367-h9jc-pjr7
+        - https://github.com/microsoft/vscode/security/advisories/GHSA-g69c-c2mc-6h4j
+        - https://github.com/microsoft/vscode/commit/e64c53effb75eee25fc54c5636eb58a835e47874
+        - https://github.com/microsoft/vscode/commit/99c4193564f32d93b80ad3b47c0be99b9135e1f6
+        - https://github.com/microsoft/vscode/commit/7a1a8e46fff5f4b06dc830d61ed2988513035d48
+        - https://github.com/microsoft/vscode/blob/1.145.2/src/vs/platform/terminal/common/terminalPlatformConfiguration.ts
+        - https://github.com/microsoft/vscode/blob/1.145.2/src/vs/workbench/services/assignment/common/assignmentService.ts
+        - https://github.com/GenAI-Security-Project/GenAI-LLM-Top10/blob/main/2026/final/LLM04_SupplyChain.md

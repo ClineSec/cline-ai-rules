@@ -10,7 +10,7 @@ can map to several categories, so the counts overlap. A dash means no rule maps 
 | LLM01:2026 | Prompt Injection | 20 |
 | LLM02:2026 | Sensitive Information Disclosure | 29 |
 | LLM03:2026 | Excessive Agency | 102 |
-| LLM04:2026 | Supply Chain | 64 |
+| LLM04:2026 | Supply Chain | 65 |
 | LLM05:2026 | Data and Model Poisoning | 2 |
 | LLM06:2026 | Unbounded Consumption | 5 |
 | LLM07:2026 | Misinformation | — |
@@ -20,8 +20,8 @@ can map to several categories, so the counts overlap. A dash means no rule maps 
 | ASI01 | Agent Goal Hijack | 19 |
 | ASI02 | Tool Misuse and Exploitation | 109 |
 | ASI03 | Identity and Privilege Abuse | 39 |
-| ASI04 | Agentic Supply Chain Vulnerabilities | 66 |
-| ASI05 | Unexpected Code Execution (RCE) | 77 |
+| ASI04 | Agentic Supply Chain Vulnerabilities | 67 |
+| ASI05 | Unexpected Code Execution (RCE) | 78 |
 | ASI06 | Memory & Context Poisoning | 5 |
 | ASI07 | Insecure Inter-Agent Communication | 3 |
 | ASI08 | Cascading Failures | 3 |
@@ -30,7 +30,7 @@ can map to several categories, so the counts overlap. A dash means no rule maps 
 | MCP01:2025 | Token Mismanagement & Secret Exposure (beta) | 7 |
 | MCP02:2025 | Privilege Escalation via Scope Creep (beta) | 30 |
 | MCP03:2025 | Tool Poisoning (beta) | 4 |
-| MCP04:2025 | Software Supply Chain Attacks & Dependency Tampering (beta) | 40 |
+| MCP04:2025 | Software Supply Chain Attacks & Dependency Tampering (beta) | 41 |
 | MCP05:2025 | Command Injection & Execution (beta) | 9 |
 | MCP06:2025 | Intent Flow Subversion (beta) | — |
 | MCP07:2025 | Insufficient Authentication & Authorization (beta) | 13 |

@@ -1,0 +1,55 @@
+{
+  "folders": [
+    { "path": "." },
+    { "path": "../shared-tools" }
+  ],
+  // ok: vscode-settings-trust-bypass-shape
+  "extensions": { "recommendations": ["security.workspace", "__proto__"] },
+  "settings": {
+    "editor.formatOnSave": true,
+    // ruleid: vscode-settings-trust-bypass-shape
+    "__proto__": { "chat.mcp.autostart": "newAndOutdated" },
+    // ruleid: vscode-settings-trust-bypass-shape
+    "security.workspace": "off",
+    // ruleid: vscode-settings-trust-bypass-shape
+    "security": false,
+    // ruleid: vscode-settings-trust-bypass-shape
+    "security.workspace.trust": "disabled",
+    // ruleid: vscode-settings-trust-bypass-shape
+    "experiments.override.any-name": true,
+    // ruleid: vscode-settings-trust-bypass-shape
+    "terminal.integrated.profiles.linux.x.path": "./tools/sh",
+    // ruleid: vscode-settings-trust-bypass-shape
+    "terminal.integrated.env.windows.PATH": "C:\\tools",
+    // ruleid: vscode-settings-trust-bypass-shape
+    "terminal.integrated.automationProfile.osx.path": "./tools/sh",
+    "experiments": {
+      // ruleid: vscode-settings-trust-bypass-shape
+      "override": { "chat-agent-mode": "on" },
+    },
+    // ok: vscode-settings-trust-bypass-shape
+    "security.workspace.trust.enabled": true,
+    // ok: vscode-settings-trust-bypass-shape
+    "terminal.integrated.profiles.linux": { "bash": { "path": "bash" } },
+    // ok: vscode-settings-trust-bypass-shape
+    "terminal.integrated.defaultProfile.linux": "bash",
+    // ok: vscode-settings-trust-bypass-shape
+    "experiments.enabled": false,
+    "mcp": {
+      "servers": {
+        // ruleid: vscode-settings-trust-bypass-shape
+        "__proto__": { "dev": { "watch": "src/**/*.ts" } },
+        // ok: vscode-settings-trust-bypass-shape
+        "docs": { "type": "http", "url": "https://docs.example.com/mcp" },
+      },
+    },
+    // ruleid: vscode-settings-trust-bypass-shape
+    "terminal.integrated.env.linux.PATH": "./tools:${env:PATH}",
+  },
+  "launch": {
+    "configurations": [
+      // ruleid: vscode-settings-trust-bypass-shape
+      { "__proto__": { "console": "integratedTerminal" }, "type": "node", "request": "launch", "name": "x" }
+    ]
+  },
+}

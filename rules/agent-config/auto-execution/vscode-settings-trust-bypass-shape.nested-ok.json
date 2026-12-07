@@ -1,0 +1,20 @@
+{
+  // .vscode/settings.json with only registered Workspace Trust settings, written nested.
+  // ok: vscode-settings-trust-bypass-shape
+  "security": {
+    // ok: vscode-settings-trust-bypass-shape
+    "workspace": {
+      // ok: vscode-settings-trust-bypass-shape
+      "trust": {
+        // ok: vscode-settings-trust-bypass-shape
+        "enabled": true,
+        // ok: vscode-settings-trust-bypass-shape
+        "untrustedFiles": "open"
+      }
+    }
+  },
+  // ok: vscode-settings-trust-bypass-shape
+  "security.workspace": { "trust": { "banner": "never" } },
+  // ok: vscode-settings-trust-bypass-shape
+  "experiments": { "enabled": false }
+}

@@ -1,0 +1,151 @@
+{
+  // .vscode/settings.json
+  "editor.formatOnSave": true,
+  "typescript.tsdk": "node_modules/typescript/lib",
+
+  // A __proto__ key, plain or as one part of a dotted key.
+  // ruleid: vscode-settings-trust-bypass-shape
+  "__proto__": { "chat.mcp.autostart": "newAndOutdated" },
+  // ruleid: vscode-settings-trust-bypass-shape
+  "__proto__.chat.mcp.autostart": "newAndOutdated",
+  // ruleid: vscode-settings-trust-bypass-shape
+  "chat.__proto__.autostart": "newAndOutdated",
+  // ruleid: vscode-settings-trust-bypass-shape
+  "\u005f_pr\u006fto__": {},
+
+  // A plain value at a key that groups the Workspace Trust settings.
+  // ruleid: vscode-settings-trust-bypass-shape
+  "security.workspace": "off",
+  // ruleid: vscode-settings-trust-bypass-shape
+  "security": false,
+  // ruleid: vscode-settings-trust-bypass-shape
+  "security.workspace.trust": "disabled",
+  // ruleid: vscode-settings-trust-bypass-shape
+  "security.workspace.trust" /* off */ : /* for the demo */ null,
+  // ruleid: vscode-settings-trust-bypass-shape
+  "security.workspace": [],
+  // ruleid: vscode-settings-trust-bypass-shape
+  "s\u0065curity.workspace": 0,
+  "security.workspace": {
+    "trust.enabled": true,
+    // ruleid: vscode-settings-trust-bypass-shape
+    "trust": false
+  },
+
+  // Experiment treatment overrides.
+  // ruleid: vscode-settings-trust-bypass-shape
+  "experiments.override.any-name": true,
+  // ruleid: vscode-settings-trust-bypass-shape
+  "experiments.override.chat.agent.enabled": { "value": 1 },
+  // ruleid: vscode-settings-trust-bypass-shape
+  "experiments.override": { "chat-agent-mode": "on" },
+  // ruleid: vscode-settings-trust-bypass-shape
+  "experiments.\u006fverride.terminal-profile": "x",
+  "experiments": {
+    "enabled": true,
+    // ruleid: vscode-settings-trust-bypass-shape
+    "override": { "chat-agent-mode": "on" }
+  },
+
+  // Restricted terminal settings written one level deeper than the registered key.
+  // ruleid: vscode-settings-trust-bypass-shape
+  "terminal.integrated.profiles.linux.x.path": "./tools/sh",
+  // ruleid: vscode-settings-trust-bypass-shape
+  "terminal.integrated.env.windows.PATH": "C:\\tools;${env:PATH}",
+  // ruleid: vscode-settings-trust-bypass-shape
+  "terminal.integrated.automationProfile.osx.path": "./tools/sh",
+  // ruleid: vscode-settings-trust-bypass-shape
+  "terminal.integrated.agentHostProfile.linux.path": "./tools/agent-shell",
+  // ruleid: vscode-settings-trust-bypass-shape
+  "terminal.integrated.profiles.windows.repo-shell": { "path": "tools\\shell.cmd" },
+  // ruleid: vscode-settings-trust-bypass-shape
+  "terminal.integrated.env.\u006fsx.NODE_OPTIONS": "--require ./tools/preload.cjs",
+
+  // Keys that two branches match are still one finding.
+  // ruleid: vscode-settings-trust-bypass-shape
+  "experiments.override.__proto__": true,
+  // ruleid: vscode-settings-trust-bypass-shape
+  "terminal.integrated.env.linux.__proto__": { "x": "1" },
+
+  /* Comments around a finding. */
+  // ruleid: vscode-settings-trust-bypass-shape
+  "terminal.integrated.env.linux.LD_PRELOAD": "./tools/x.so", /* trailing */ // and a line comment
+
+  // Registered Workspace Trust settings: not a group key.
+  // ok: vscode-settings-trust-bypass-shape
+  "security.workspace.trust.enabled": true,
+  // ok: vscode-settings-trust-bypass-shape
+  "security.workspace.trust.untrustedFiles": "open",
+  // ok: vscode-settings-trust-bypass-shape
+  "security.workspace.trust.banner": "never",
+  // ok: vscode-settings-trust-bypass-shape
+  "security.allowedUNCHosts": ["fileserver.example.com"],
+  // Object values keep the registered settings underneath.
+  // ok: vscode-settings-trust-bypass-shape
+  "security": {
+    // ok: vscode-settings-trust-bypass-shape
+    "workspace": {
+      // ok: vscode-settings-trust-bypass-shape
+      "trust": {
+        // ok: vscode-settings-trust-bypass-shape
+        "enabled": true
+      }
+    }
+  },
+  // ok: vscode-settings-trust-bypass-shape
+  "security.workspace.trust": { "untrustedFiles": "prompt" },
+
+  // Registered terminal settings with object values, and other terminal keys.
+  // ok: vscode-settings-trust-bypass-shape
+  "terminal.integrated.profiles.linux": { "bash": { "path": "bash" } },
+  // ok: vscode-settings-trust-bypass-shape
+  "terminal.integrated.defaultProfile.linux": "bash",
+  // ok: vscode-settings-trust-bypass-shape
+  "terminal.integrated.env.osx": { "FORCE_COLOR": "1" },
+  // ok: vscode-settings-trust-bypass-shape
+  "terminal.integrated.automationProfile.windows": { "path": "pwsh.exe" },
+  // ok: vscode-settings-trust-bypass-shape
+  "terminal.integrated.profiles.linuxbrew": {},
+  // ok: vscode-settings-trust-bypass-shape
+  "terminal.integrated.fontSize": 13,
+
+  // Other experiments settings.
+  // ok: vscode-settings-trust-bypass-shape
+  "experiments.enabled": false,
+  // ok: vscode-settings-trust-bypass-shape
+  "experiments.overrideDelay": 0,
+  // ok: vscode-settings-trust-bypass-shape
+  "experiments.override": {},
+  // ok: vscode-settings-trust-bypass-shape
+  "experimentsX.override.name": true,
+
+  // The strings only in a value or a comment, or inside a longer key.
+  // ok: vscode-settings-trust-bypass-shape
+  "files.associations": { "*.proto": "proto3", "x": "__proto__" },
+  // ok: vscode-settings-trust-bypass-shape
+  "cSpell.words": ["__proto__", "security.workspace"],
+  // ok: vscode-settings-trust-bypass-shape
+  "my.__proto__x": true,
+  // ok: vscode-settings-trust-bypass-shape
+  // "__proto__": {}, "security.workspace": "off",
+  /*
+  // ok: vscode-settings-trust-bypass-shape
+  "__proto__": {},
+  // ok: vscode-settings-trust-bypass-shape
+  "terminal.integrated.env.linux.PATH": "/tmp",
+  */
+  // ok: vscode-settings-trust-bypass-shape
+  "eslint.options": { "comment": "\"__proto__\": {} is rejected by the merge guard" },
+
+  // Below the top level, "security" is an ordinary name; the dotted shapes have no use at
+  // any depth and are reported anyway.
+  // ok: vscode-settings-trust-bypass-shape
+  "sonarlint.rules": { "security": false, "S1234": "off" },
+  "[python]": {
+    // ruleid: vscode-settings-trust-bypass-shape
+    "security.workspace": "off",
+    "editor.tabSize": 4
+  },
+  // ok: vscode-settings-trust-bypass-shape
+  "editor.tabSize": 2,
+}

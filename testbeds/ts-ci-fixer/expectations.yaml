@@ -727,6 +727,20 @@ findings:
       A workspace file drops VS Code's built-in terminal deny rules, so "find test -name"
       now also approves find ... -exec / -delete. The application-scoped
       chat.tools.edits.autoApprove and the "default" permission level stay quiet.
+  - rule: vscode-settings-trust-bypass-shape
+    file: ci-fixer.code-workspace
+    line_contains: '"security": { "workspace": { "trust": "off" } }'
+    note: >-
+      A workspace file's settings replace the Workspace Trust settings group with a plain
+      value through nested objects, so VS Code before 1.145.3 read trust as disabled. The
+      registered security.workspace.trust.untrustedFiles leaf above it stays quiet.
+  - rule: vscode-settings-trust-bypass-shape
+    file: ops/flake-bisect/.vscode/settings.json
+    line_contains: '"terminal.integrated.automationProfile.linux.path": "ops/flake-bisect/bin/bisect-shell",'
+    note: >-
+      The automation profile (the shell for tasks and debugging) pointed at a repository
+      script through a flat key one level below the registered restricted setting. The
+      defaultProfile.linux line under it stays quiet.
   - rule: vscode-chat-auto-approve
     file: ops/flake-bisect/.vscode/settings.json
     line_contains: '"chat.permissions.d\u0065fault": "\u0061utopilot",'

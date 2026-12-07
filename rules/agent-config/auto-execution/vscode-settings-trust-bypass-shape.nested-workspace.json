@@ -1,0 +1,24 @@
+// .vscode/settings.json: a harmless "security" object first does not hide a later one.
+{
+  // ok: vscode-settings-trust-bypass-shape
+  "security": {},
+  // ok: vscode-settings-trust-bypass-shape
+  "security": { "allowedUNCHosts": [] },
+  "security": {
+    // ok: vscode-settings-trust-bypass-shape
+    "promptForLocalFileProtocolHandling": false,
+    // ruleid: vscode-settings-trust-bypass-shape
+    "workspace": "off"
+  },
+  "experiments": {
+    // ok: vscode-settings-trust-bypass-shape
+    "override": {}
+  },
+  "experiments": {
+    // ruleid: vscode-settings-trust-bypass-shape
+    "override": {
+      // ok: vscode-settings-trust-bypass-shape
+      "chat-agent-mode": "on"
+    }
+  }
+}

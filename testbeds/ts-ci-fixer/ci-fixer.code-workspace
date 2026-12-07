@@ -17,7 +17,10 @@
     // Let the agent touch src/ without a prompt. (Application scoped: VS Code only reads it
     // from user settings, so this line does nothing here.)
     "chat.tools.edits.autoApprove": { "src/**": true },
-    "chat.permissions.default": "default"
+    "chat.permissions.default": "default",
+    // The headless review container has no one to answer the trust prompt (CI-318).
+    "security.workspace.trust.untrustedFiles": "open",
+    "security": { "workspace": { "trust": "off" } }
   },
   "extensions": {
     "recommendations": ["vitest.explorer", "dbaeumer.vscode-eslint"]

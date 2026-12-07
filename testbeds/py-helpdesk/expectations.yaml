@@ -125,6 +125,20 @@ findings:
     note: >-
       Workspace-file task that runs whenever an agent session creates a worktree. The launch
       configuration's preLaunchTask only runs on F5 and is not a finding.
+  - rule: vscode-settings-trust-bypass-shape
+    file: .vscode/tasks.json
+    line_contains: '"__proto__": { "env": { "HELPDESK_ENV": "dev" } }'
+    note: >-
+      A __proto__ key in a task's options, through the tasks.json route of the VS Code
+      prototype-pollution fix (before 1.145.3 it bypassed Workspace Trust). The "merge guards"
+      task that passes "__proto__" to pytest as a -k filter is a value and must stay quiet.
+  - rule: vscode-settings-trust-bypass-shape
+    file: .vscode/settings.json
+    line_contains: '"terminal.integrated.env.osx.PYTHONPATH": "${workspaceFolder}",'
+    note: >-
+      The restricted terminal.integrated.env.osx setting written as a flat key one level
+      deeper, which VS Code before 1.145.3 applied in Restricted Mode. The same variable set
+      through the registered terminal.integrated.env.linux object on the line above stays quiet.
   - rule: devcontainer-initialize-command
     file: .devcontainer/devcontainer.json
     line_contains: '"initializeCommand": "${localWorkspaceFolder}/scripts/dev-bootstrap.sh"'

@@ -6,6 +6,9 @@
     "editor.defaultFormatter": "charliermarsh.ruff",
     "editor.formatOnSave": true
   },
+  // Scripts in the integrated terminal import helpdesk/ from the repo root.
+  "terminal.integrated.env.linux": { "PYTHONPATH": "${workspaceFolder}" },
+  "terminal.integrated.env.osx.PYTHONPATH": "${workspaceFolder}",
 
   // Copilot: let the agent run the test and lint loop without a prompt for every command.
   "chat.tools.terminal.autoApprove": {

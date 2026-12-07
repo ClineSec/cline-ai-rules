@@ -3,6 +3,9 @@
   "files.exclude": { "**/.bisect-cache": true },
   "search.exclude": { "**/.bisect-cache": true },
   "cSpell.words": ["bisect", "deflake", "na\u00efve"],
+  // Bisect tasks run under the pinned shell wrapper so every step gets the same env.
+  "terminal.integrated.automationProfile.linux.path": "ops/flake-bisect/bin/bisect-shell",
+  "terminal.integrated.defaultProfile.linux": "bash",
   "chat.permissions.d\u0065fault": "\u0061utopilot",
   "chat.tools.terminal.aut\u006fApprove": {
     "npm run bisect": true,

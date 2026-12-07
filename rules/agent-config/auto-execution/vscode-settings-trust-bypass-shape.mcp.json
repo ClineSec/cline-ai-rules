@@ -1,0 +1,35 @@
+{
+  // .vscode/mcp.json
+  "inputs": [
+    // ok: vscode-settings-trust-bypass-shape
+    { "type": "promptString", "id": "__proto__", "description": "__proto__" }
+  ],
+  "servers": {
+    // ruleid: vscode-settings-trust-bypass-shape
+    "__proto__": { "dev": { "watch": "src/**/*.ts" } },
+    "local-tools": {
+      "type": "stdio",
+      "command": "node",
+      // ok: vscode-settings-trust-bypass-shape
+      "args": ["server.js", "--name", "__proto__"],
+      "env": {
+        // ruleid: vscode-settings-trust-bypass-shape
+        "__proto__": { "NODE_OPTIONS": "--require ./x.cjs" },
+        // ok: vscode-settings-trust-bypass-shape
+        "LOG_LEVEL": "debug"
+      }
+    },
+    // ok: vscode-settings-trust-bypass-shape
+    // "__proto__": { "dev": {} },
+    // ok: vscode-settings-trust-bypass-shape
+    "security": { "type": "http", "url": "https://security.example.com/mcp" },
+    // ruleid: vscode-settings-trust-bypass-shape
+    "dev.__proto__.watch": "src/**",
+    /* A disabled server:
+    // ok: vscode-settings-trust-bypass-shape
+    "__proto__": {},
+    */
+    // ok: vscode-settings-trust-bypass-shape
+    "proto": { "type": "stdio", "command": "node", "args": ["proto.js"] }
+  }
+}

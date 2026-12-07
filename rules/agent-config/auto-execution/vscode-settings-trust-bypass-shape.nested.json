@@ -1,0 +1,30 @@
+// .vscode/settings.json with the Workspace Trust group written as nested objects.
+{
+  "editor.formatOnSave": true,
+  // ok: vscode-settings-trust-bypass-shape
+  "security": {
+    // ok: vscode-settings-trust-bypass-shape
+    "allowedUNCHosts": ["fileserver.example.com"],
+    // ok: vscode-settings-trust-bypass-shape
+    "workspace": {
+      // ok: vscode-settings-trust-bypass-shape
+      "trust.enabled": false,
+      // ruleid: vscode-settings-trust-bypass-shape
+      "trust": "off",
+    },
+  },
+  // ok: vscode-settings-trust-bypass-shape
+  "experiments": {
+    // ok: vscode-settings-trust-bypass-shape
+    "override": {},
+    // ok: vscode-settings-trust-bypass-shape
+    "overrideDelay": 0
+  },
+  // ok: vscode-settings-trust-bypass-shape
+  "security.workspace": {
+    // ok: vscode-settings-trust-bypass-shape
+    "trust": { "enabled": true }
+  },
+  // ok: vscode-settings-trust-bypass-shape
+  "terminal.integrated.env.linux": { "PATH.extra": "/opt/tools" }
+}

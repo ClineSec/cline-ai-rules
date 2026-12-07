@@ -1,0 +1,5 @@
+﻿{
+  // A file saved with a byte order mark, minified after it.
+  // ruleid: vscode-settings-trust-bypass-shape
+  "security":false,"editor.tabSize":2,"terminal.integrated.profiles.osx":{"zsh":{"path":"zsh"}},"x":[1,{"a":"b"}],"terminal.integrated.automationProfile.linux":null
+}

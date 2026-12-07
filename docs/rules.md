@@ -280,4 +280,5 @@ Every rule in the pack, grouped by what it scans.
 | [`subagent-permission-mode-cli`](../rules/agent-config/permissions/subagent-permission-mode-cli.yaml) | regex | WARNING | LLM03:2026 | ASI03, ASI02 | — |
 | [`subagent-permission-mode-qwen`](../rules/agent-config/permissions/subagent-permission-mode-qwen.yaml) | regex | ERROR | LLM03:2026 | ASI03, ASI05 | — |
 | [`vscode-chat-auto-approve`](../rules/agent-config/permissions/vscode-chat-auto-approve.yaml) | regex | ERROR | LLM03:2026 | ASI02, ASI05 | — |
+| [`vscode-settings-trust-bypass-shape`](../rules/agent-config/auto-execution/vscode-settings-trust-bypass-shape.yaml) | regex | ERROR | LLM04:2026 | ASI04, ASI05 | MCP04:2025 |
 | [`vscode-task-runs-automatically`](../rules/agent-config/auto-execution/vscode-task-runs-automatically.yaml) | regex | WARNING | LLM04:2026 | ASI05 | — |
