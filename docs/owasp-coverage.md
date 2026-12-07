@@ -16,9 +16,9 @@ can map to several categories, so the counts overlap. A dash means no rule maps 
 | LLM07:2026 | Misinformation | — |
 | LLM08:2026 | Hidden Context Exposure | 2 |
 | LLM09:2026 | Vector and Embedding Weaknesses | 8 |
-| LLM10:2026 | Improper Output Handling | 36 |
+| LLM10:2026 | Improper Output Handling | 37 |
 | ASI01 | Agent Goal Hijack | 19 |
-| ASI02 | Tool Misuse and Exploitation | 108 |
+| ASI02 | Tool Misuse and Exploitation | 109 |
 | ASI03 | Identity and Privilege Abuse | 38 |
 | ASI04 | Agentic Supply Chain Vulnerabilities | 60 |
 | ASI05 | Unexpected Code Execution (RCE) | 76 |

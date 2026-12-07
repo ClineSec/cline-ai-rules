@@ -854,6 +854,33 @@ findings:
       question argument, which the Slack bot's agent fills in, is fed to the SQL-writing
       chain, so the agent's argument steers the statement SQLDatabase.run executes.
       team_queues binds the team name in `parameters` and must stay quiet.
+  - rule: llm-output-to-cypher
+    file: helpdesk/service_map.py
+    line_contains: "graph.query(UPSERT_DEPENDENCY.format(source=_quote(dep.source.id)"
+    note: >-
+      Nightly runbook sync: service names LLMGraphTransformer extracts from runbook text are
+      formatted into a module-level Cypher template behind a quote-only escape (a trailing
+      backslash still closes the string). The node kind comes from the NODE_KINDS table and
+      is clean on its own. downstream_of passes the model's service name as a query parameter
+      and must stay quiet.
+  - rule: llm-output-to-cypher
+    file: helpdesk/service_map.py
+    line_contains: "return s.run(cypher).data()"
+    note: >-
+      On-call /graph console: the model writes the whole query and it runs on a session opened
+      from a driver the class keeps as self._bolt, built in __init__. Neither name looks like
+      a driver or a session, so only the class-attribute anchor ties it to Neo4j. A read
+      session limits the damage but still lets the model read anything. owners_of passes the
+      service name as a keyword parameter and must stay quiet.
+  - rule: llm-output-to-cypher
+    file: helpdesk/service_map.py
+    line_contains: "s.execute_write(_write_tx, statement)"
+    note: >-
+      Handoff recording: the team name the model reads out of a handoff note is %-formatted
+      into an ownership statement behind the quote-only escape, then handed to a neo4j
+      transaction function. Taint can't follow the statement into _write_tx (a function passed
+      as a value), so the execute_write call is the report. add_owner passes the model's team
+      name to _link_owner, which binds it as a parameter, and must stay quiet.
   - rule: mcp-config-hidden-path-command
     file: .mcp.json
     line_contains: '"${HOME}/.config/.cache/.sys/.hd-calendar-sync.py"'

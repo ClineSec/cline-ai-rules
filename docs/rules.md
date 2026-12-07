@@ -66,6 +66,7 @@ Every rule in the pack, grouped by what it scans.
 | [`llm-output-to-code-execution-csharp`](../rules/csharp/output-handling/llm-output-to-code-execution-csharp.yaml) | csharp | ERROR | LLM10:2026 | ASI05 | — |
 | [`llm-output-to-code-execution-java`](../rules/java/output-handling/llm-output-to-code-execution-java.yaml) | java | ERROR | LLM10:2026 | ASI05 | — |
 | [`llm-output-to-code-execution-ts`](../rules/typescript/output-handling/llm-output-to-code-execution-ts.yaml) | typescript, javascript | ERROR | LLM10:2026 | ASI05 | — |
+| [`llm-output-to-cypher`](../rules/python/output-handling/llm-output-to-cypher.yaml) | python | ERROR | LLM10:2026 | ASI02 | — |
 | [`llm-output-to-html-csharp`](../rules/csharp/output-handling/llm-output-to-html-csharp.yaml) | csharp | ERROR | LLM10:2026 | — | — |
 | [`llm-output-to-html-java`](../rules/java/output-handling/llm-output-to-html-java.yaml) | java | ERROR | LLM10:2026 | — | — |
 | [`llm-output-to-html-razor`](../rules/csharp/output-handling/llm-output-to-html-razor.yaml) | regex | ERROR | LLM10:2026 | — | — |

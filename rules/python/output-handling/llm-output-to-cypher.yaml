@@ -1,0 +1,369 @@
+rules:
+  - id: llm-output-to-cypher
+    # The first 18 pattern-sources are shared with llm-output-to-sql,
+    # llm-output-to-code-execution, and llm-output-as-template (build.py SHARED_BLOCKS
+    # "model-output sources (Python)"), and the first 3 pattern-sanitizers with
+    # llm-output-to-sql ("allowlist sanitizers (Python, model-output queries)"): edit each
+    # block with its group.
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Model output is run as Cypher here, or spliced into Cypher text for a graph database
+      (Neo4j, FalkorDB, Memgraph). Completions, and entities an LLM extracts from documents,
+      are untrusted input: anyone who can influence the prompt or a document the model reads
+      can close the string or label and choose the query (`MATCH (m) DETACH DELETE m` wipes
+      the graph; other clauses read or change other records), and it runs with this
+      connection's privileges. A home-made escape function is not a guard. Keep the query
+      text fixed and pass model values as query parameters (`graph.query("MERGE (n:Entity
+      {id: $id})", params={"id": node.id})`, `session.run(q, name=name)`,
+      `driver.execute_query(q, parameters_={...})`). Cypher can't parameterize labels and
+      relationship types, so pick those from a constant allowlist (`LABELS[node.type]`,
+      `if rel_type not in REL_TYPES: skip`) or strip backticks and quote them. If the feature
+      is text-to-Cypher, run generated queries as a read-only database user, on a
+      read-only session or `ro_query`, with a timeout and row limit.
+    mode: taint
+    pattern-sources:
+      - pattern: $CLIENT.chat.completions.create(...)
+      - pattern: $CLIENT.responses.create(...)
+      - pattern: $CLIENT.messages.create(...)
+      - pattern: litellm.completion(...)
+      - pattern: litellm.acompletion(...)
+      - pattern: $LLM.invoke(...)
+      - pattern: $LLM.ainvoke(...)
+      # Agent SDKs (claude-agent-sdk 0.2.173, openai-agents 0.24.0): Claude Agent SDK query()
+      # and ClaudeSDKClient messages (`message.result`), and OpenAI Agents Runner results
+      # (`result.final_output`).
+      - pattern: claude_agent_sdk.query(...)
+      - patterns:
+          - pattern-inside: |
+              async with claude_agent_sdk.ClaudeSDKClient(...) as $SDK:
+                  ...
+          - pattern-either:
+              - pattern: $SDK.receive_response(...)
+              - pattern: $SDK.receive_messages(...)
+      - pattern: agents.Runner.run(...)
+      - pattern: agents.Runner.run_sync(...)
+      - pattern: agents.Runner.run_streamed(...)
+      # Streaming and the Google Gen AI SDK (google-genai 2.33.0): Chat Completions and
+      # Messages streams, generate_content / generate_content_stream (also `client.aio`), and
+      # chat sessions.
+      - pattern: $CLIENT.chat.completions.stream(...)
+      - pattern: $CLIENT.messages.stream(...)
+      - pattern: $CLIENT.models.generate_content(...)
+      - pattern: $CLIENT.models.generate_content_stream(...)
+      - patterns:
+          - pattern-inside: |
+              $CHAT = $CLIENT.chats.create(...)
+              ...
+          - pattern-either:
+              - pattern: $CHAT.send_message(...)
+              - pattern: $CHAT.send_message_stream(...)
+      # LangChain / LangGraph runnables streamed or batched (`for chunk in llm.stream(q)`).
+      # `.stream` is a common method name (a Panel chat feed has one), so require a LangChain
+      # or LangGraph import in the file or a receiver named like a model, chain, or graph.
+      - patterns:
+          - pattern-either:
+              - pattern: $RUNNABLE.stream(...)
+              - pattern: $RUNNABLE.astream(...)
+              - pattern: $RUNNABLE.batch(...)
+              - pattern: $RUNNABLE.abatch(...)
+          - pattern-either:
+              - patterns:
+                  - pattern: $RUNNABLE.$M(...)
+                  - pattern-not-regex: '\A(?:(?![ \t]*+(?:import|from)[ \t]++(?:langchain\w*|langgraph)\b)[^\n]*+\n)*+(?![ \t]*+(?:import|from)[ \t]++(?:langchain\w*|langgraph)\b)[^\n]*+\z'
+              - patterns:
+                  - pattern: $RUNNABLE.$M(...)
+                  - metavariable-regex:
+                      metavariable: $RUNNABLE
+                      regex: (?i)^(?:\w+\.)*\w*(?:llm|model|chain|agent|graph|runnable)$
+      # LangChain LLMGraphTransformer (langchain-experimental 0.4.2): the graph documents'
+      # nodes (`.id`, `.type`) and relationships (`.source`, `.target`, `.type`) are written
+      # by the model from document text.
+      - pattern: $TRANSFORMER.convert_to_graph_documents(...)
+      - pattern: $TRANSFORMER.aconvert_to_graph_documents(...)
+    pattern-sinks:
+      # One sink for the query methods, so a call that two branches cover is reported once.
+      # Only the query text counts, never the parameters (`params=`, `parameters_=`, a dict
+      # or keyword arguments to `run`). `query`, `run`, and `execute_query` are common method
+      # names, so each call needs an anchor: a receiver named like a graph, session, or
+      # transaction in a file that imports a graph driver (a whole-file regex used as
+      # pattern-not-regex, which matches the whole file only when no line imports one); a
+      # receiver built or annotated in this file as a graph client; or a session opened in a
+      # `with driver.session() as s` block.
+      - patterns:
+          - pattern-either:
+              # langchain-neo4j 0.11.0 Neo4jGraph.query(query, params=None), langchain-community
+              # 0.4.2 FalkorDBGraph / MemgraphGraph / Neo4jGraph.query(query, params={}), and
+              # falkordb 1.8.2 Graph.query / ro_query(q, params=None).
+              - patterns:
+                  - pattern-either:
+                      - pattern: $G.query($Q, ...)
+                      - pattern: $G.query(..., query=$Q, ...)
+                      - pattern: $G.query(..., q=$Q, ...)
+                      - pattern: $G.ro_query($Q, ...)
+                      - pattern: $G.ro_query(..., q=$Q, ...)
+                  - metavariable-regex:
+                      metavariable: $G
+                      regex: (?i)^(?:\w+\.)*\w*?(?:graph|kg|db|database|neo4j|falkor|falkordb|memgraph|cypher)\d*$
+                  - pattern-not-regex: '\A(?:(?![ \t]*+(?:import|from)[ \t]++(?:neo4j|langchain_neo4j|falkordb|langchain_community\.graphs)\b)[^\n]*+\n)*+(?![ \t]*+(?:import|from)[ \t]++(?:neo4j|langchain_neo4j|falkordb|langchain_community\.graphs)\b)[^\n]*+\z'
+              # neo4j 6.4.1 Session.run / Transaction.run(query, parameters=None, **kwargs),
+              # sync and async.
+              - patterns:
+                  - pattern-either:
+                      - pattern: $S.run($Q, ...)
+                      - pattern: $S.run(..., query=$Q, ...)
+                  - metavariable-regex:
+                      metavariable: $S
+                      regex: (?i)^(?:\w+\.)*_*(?:[a-z0-9]+_)*(?:session|sess|tx|txn|transaction)\d*$
+                  - pattern-not-regex: '\A(?:(?![ \t]*+(?:import|from)[ \t]++(?:neo4j|langchain_neo4j|falkordb|langchain_community\.graphs)\b)[^\n]*+\n)*+(?![ \t]*+(?:import|from)[ \t]++(?:neo4j|langchain_neo4j|falkordb|langchain_community\.graphs)\b)[^\n]*+\z'
+              # neo4j 6.4.1 Driver.execute_query(query_, parameters_=None, ...), sync and async.
+              - patterns:
+                  - pattern-either:
+                      - pattern: $D.execute_query($Q, ...)
+                      - pattern: $D.execute_query(..., query_=$Q, ...)
+                  - pattern-not-regex: '\A(?:(?![ \t]*+(?:import|from)[ \t]++(?:neo4j|langchain_neo4j|falkordb|langchain_community\.graphs)\b)[^\n]*+\n)*+(?![ \t]*+(?:import|from)[ \t]++(?:neo4j|langchain_neo4j|falkordb|langchain_community\.graphs)\b)[^\n]*+\z'
+              # Any name, when this file builds the receiver (also through a re-export, with no
+              # driver import): assigned in the same scope, opened in a `with` block, set on the
+              # instance (`self.g = db.select_graph(...)`) in any method of the class, or a
+              # parameter annotated as one. A session opened on such a driver counts too
+              # (`with self.conn.session() as s: s.run(q)`).
+              - patterns:
+                  - pattern-either:
+                      - pattern: $G.query($Q, ...)
+                      - pattern: $G.query(..., query=$Q, ...)
+                      - pattern: $G.query(..., q=$Q, ...)
+                      - pattern: $G.ro_query($Q, ...)
+                      - pattern: $G.ro_query(..., q=$Q, ...)
+                      - pattern: $G.run($Q, ...)
+                      - pattern: $G.run(..., query=$Q, ...)
+                      - pattern: $G.execute_query($Q, ...)
+                      - pattern: $G.execute_query(..., query_=$Q, ...)
+                      - pattern: $G.session(...).run($Q, ...)
+                      - pattern: $G.session(...).run(..., query=$Q, ...)
+                      - patterns:
+                          - pattern-either:
+                              - pattern: $S.run($Q, ...)
+                              - pattern: $S.run(..., query=$Q, ...)
+                          - pattern-either:
+                              - pattern-inside: |
+                                  with $G.session(...) as $S:
+                                      ...
+                              - pattern-inside: |
+                                  async with $G.session(...) as $S:
+                                      ...
+                  - pattern-either:
+                      - pattern-inside: |
+                          $G = $CTOR(...)
+                          ...
+                      - pattern-inside: |
+                          with $CTOR(...) as $G:
+                              ...
+                      - pattern-inside: |
+                          async with $CTOR(...) as $G:
+                              ...
+                      - pattern-inside: |
+                          class $C:
+                              ...
+                              def $M(...):
+                                  ...
+                                  $G = $CTOR(...)
+                                  ...
+                              ...
+                      - pattern-inside: |
+                          class $C:
+                              ...
+                              async def $M(...):
+                                  ...
+                                  $G = $CTOR(...)
+                                  ...
+                              ...
+                      - pattern-inside: |
+                          def $FN(..., $G: $CTOR, ...):
+                              ...
+                      - pattern-inside: |
+                          async def $FN(..., $G: $CTOR, ...):
+                              ...
+                  - metavariable-regex:
+                      metavariable: $CTOR
+                      regex: ^(?:[\s\S]*\.)?(?:Neo4jGraph|FalkorDBGraph|MemgraphGraph|(?:Async)?GraphDatabase\.driver|select_graph|(?:Async)?ManagedTransaction)$
+              # A session opened on a receiver named like a driver.
+              - patterns:
+                  - pattern-either:
+                      - pattern: $S.run($Q, ...)
+                      - pattern: $S.run(..., query=$Q, ...)
+                  - pattern-either:
+                      - pattern-inside: |
+                          with $DRV.session(...) as $S:
+                              ...
+                      - pattern-inside: |
+                          async with $DRV.session(...) as $S:
+                              ...
+                  - metavariable-regex:
+                      metavariable: $DRV
+                      regex: (?i)^(?:\w+\.)*\w*driver\d*$
+              # A session opened inline (`driver.session().run(q)`), on any receiver in a file
+              # that imports a graph driver, or on one named like a driver.
+              - patterns:
+                  - pattern-either:
+                      - pattern: $DRV.session(...).run($Q, ...)
+                      - pattern: $DRV.session(...).run(..., query=$Q, ...)
+                  - pattern-not-regex: '\A(?:(?![ \t]*+(?:import|from)[ \t]++(?:neo4j|langchain_neo4j|falkordb|langchain_community\.graphs)\b)[^\n]*+\n)*+(?![ \t]*+(?:import|from)[ \t]++(?:neo4j|langchain_neo4j|falkordb|langchain_community\.graphs)\b)[^\n]*+\z'
+              - patterns:
+                  - pattern-either:
+                      - pattern: $DRV.session(...).run($Q, ...)
+                      - pattern: $DRV.session(...).run(..., query=$Q, ...)
+                  - metavariable-regex:
+                      metavariable: $DRV
+                      regex: (?i)^(?:\w+\.)*\w*driver\d*$
+          - focus-metavariable: $Q
+      # neo4j transaction functions (6.4.1 Session.execute_write / execute_read(
+      # transaction_function, *args, **kwargs), and the 5.x write_transaction /
+      # read_transaction, deprecated in 5.28 and removed in 6.0) pass their other arguments to
+      # a function given as a value, which taint can't follow in either scan mode. So Cypher
+      # text built from untrusted input into a variable (same clause test as the text sink
+      # below) and handed to one is reported at that call. Inline text is the text sink's.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $S.$TXF($FN, ..., $V, ...)
+              - pattern-inside: $S.$TXF($FN, ..., $K=$V, ...)
+          - pattern-inside: |
+              $V = $Q
+              ...
+          - pattern: $V
+          - metavariable-regex:
+              metavariable: $TXF
+              regex: ^(?:execute_write|execute_read|write_transaction|read_transaction)$
+          - metavariable-regex:
+              metavariable: $Q
+              regex: ^(?:\(\s*)*[rRuUfF]{0,2}(?:"""|'''|"|')\s*(?:(?:OPTIONAL\s+)?MATCH\s*(?:\w+\s*=\s*)?\(|MERGE\s*(?:\w+\s*=\s*)?\(|CREATE\s*(?:\w+\s*=\s*)?\(|UNWIND\s|CALL\s*\{)
+          - focus-metavariable: $V
+      # Cypher text built from untrusted input (an f-string, `+`, `%`, or `.format()` whose text
+      # starts like an uppercase Cypher clause with a node pattern) and handed to any call, such
+      # as a module's own run-query helper, so it is reported where the text is built, in the
+      # default scan too. `CREATE (` and the node pattern keep it apart from SQL's
+      # `CREATE TABLE`. Logging and print calls are skipped. A query built into a variable first
+      # is left to the sinks above, so it is reported once. Trade-off, shared with
+      # llm-output-to-sql: with --taint-intrafile the helper's own query call is reported as
+      # well, because taint then follows the text into the helper and the two lines can't be
+      # tied together; dropping either sink would lose the report in one of the two modes.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $F(..., $Q, ...)
+              - pattern-inside: $F(..., $K=$Q, ...)
+          - pattern: $Q
+          - metavariable-regex:
+              metavariable: $Q
+              regex: ^(?:\(\s*)*[rRuUfF]{0,2}(?:"""|'''|"|')\s*(?:(?:OPTIONAL\s+)?MATCH\s*(?:\w+\s*=\s*)?\(|MERGE\s*(?:\w+\s*=\s*)?\(|CREATE\s*(?:\w+\s*=\s*)?\(|UNWIND\s|CALL\s*\{)
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(?!(?:print|(?:\w+\.)*(?:debug|info|warning|warn|error|exception|critical|log))$)
+          - focus-metavariable: $Q
+    pattern-sanitizers:
+      # The first 3 are shared with llm-output-to-sql (build.py SHARED_BLOCKS "allowlist
+      # sanitizers (Python, model-output queries)"): edit them together.
+      # An allowlist check before use: re.fullmatch, or re.match / re.search with a pattern
+      # anchored at the end (a start-only re.match lets "id; DROP ..." through).
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: re.fullmatch($PAT, $X, ...)
+              - pattern: $RE.fullmatch($X, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: re.match($PAT, $X, ...)
+                      - pattern: re.search($PAT, $X, ...)
+                  - metavariable-regex:
+                      metavariable: $PAT
+                      regex: ^[rRbB]*["'].*(?:\$|\\Z)["']$
+          - focus-metavariable: $X
+      # An allowlist lookup in a constant table (`QUERIES[name]`, `COLUMNS.get(choice)`) and a
+      # membership check against a constant collection before use
+      # (`if table not in ALLOWED_TABLES: raise`).
+      - patterns:
+          - pattern-either:
+              - pattern: $TABLE[$KEY]
+              - pattern: $TABLE.get($KEY, ...)
+          - metavariable-regex:
+              metavariable: $TABLE
+              regex: ^(?:\w+\.)*[A-Z][A-Z0-9_]*$
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $X in $ALLOWED
+              - pattern: $X not in $ALLOWED
+          - metavariable-regex:
+              metavariable: $ALLOWED
+              regex: ^(?:\w+\.)*[A-Z][A-Z0-9_]*$
+          - focus-metavariable: $X
+      # Numbers, and backticks removed (or doubled) from a label or relationship type, inline
+      # or in a helper defined in this file: a backtick is the only character that ends a
+      # `quoted` identifier. Not .replace() chains on quotes or other home-made escapes.
+      - exact: true
+        pattern-either:
+          - pattern: int(...)
+          - pattern: float(...)
+          - patterns:
+              - pattern: $S.replace("`", $R)
+              - metavariable-regex:
+                  metavariable: $R
+                  regex: ^[rRuU]?(?:""|''|"``"|'``')$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      def $H(...):
+                          ...
+                          $V = <... $S.replace("`", $R) ...>
+                          ...
+                      ...
+                  - pattern-inside: |
+                      def $H(...):
+                          ...
+                          return <... $S.replace("`", $R) ...>
+                      ...
+              - pattern: $H(...)
+              - metavariable-regex:
+                  metavariable: $R
+                  regex: ^[rRuU]?(?:""|''|"``"|'``')$
+      # Response metadata that can't carry Cypher: token counts, model names, and finish
+      # reasons. Not `id`: a graph document's `node.id` is the extracted entity.
+      - patterns:
+          - pattern: $OBJ.$FIELD
+          - metavariable-regex:
+              metavariable: $FIELD
+              regex: ^(?:usage|model|created|role|finish_reason|stop_reason|num_turns|total_cost_usd|duration_ms)$
+    metadata:
+      category: security
+      subcategory: [vuln]
+      pack-category: ai-code
+      owasp-llm:
+        - "LLM10:2026 - Improper Output Handling"
+        - "LLM05:2025 - Improper Output Handling"
+      # As with llm-output-to-sql: a model choosing the query a database connection runs is
+      # tool misuse, even when the call isn't wrapped as a tool.
+      owasp-agentic:
+        - "ASI02 - Tool Misuse and Exploitation"
+      owasp-aisvs:
+        - "v1.01-C7.1.1 - Output Format Enforcement"
+      mitre-atlas:
+        - "AML.T0051 - LLM Prompt Injection"
+        - "AML.T0036 - Data from Information Repositories"
+      cwe:
+        - "CWE-943: Improper Neutralization of Special Elements in Data Query Logic"
+      # MEDIUM: text-to-Cypher features run model queries on purpose, as text-to-SQL does.
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      technology: [openai, anthropic, litellm, langchain, claude-agent-sdk, openai-agents, neo4j, falkordb, memgraph]
+      # API shapes checked 2026-12-06 in source: langchain-neo4j 0.11.0 (Neo4jGraph.query),
+      # neo4j 6.4.1 (Session.run, Transaction.run, Driver.execute_query, and the async
+      # twins), falkordb 1.8.2 (Graph.query / ro_query), langchain-community 0.4.2
+      # (Neo4jGraph, FalkorDBGraph, MemgraphGraph .query), and langchain-experimental 0.4.2
+      # (LLMGraphTransformer.convert_to_graph_documents / aconvert_to_graph_documents).
+      # GHSA-vqrg-773h-4wxc (flexible-graphrag < 0.8.2, fixed) is this shape: LLM-extracted
+      # entity ids through a home-made escape, and labels with none, into FalkorDB Cypher.
+      references:
+        - https://github.com/GenAI-Security-Project/GenAI-LLM-Top10/blob/main/2026/final/LLM10_ImproperOutputHandling.md
+        - https://cwe.mitre.org/data/definitions/943.html
+        - https://github.com/advisories/GHSA-vqrg-773h-4wxc
+        - https://neo4j.com/docs/cypher-manual/current/syntax/parameters/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Query_Parameterization_Cheat_Sheet.html

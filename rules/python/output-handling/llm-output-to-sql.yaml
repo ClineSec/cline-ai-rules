@@ -1,10 +1,11 @@
 rules:
   - id: llm-output-to-sql
-    # The pattern-sources are shared with llm-output-to-code-execution (build.py
-    # SHARED_BLOCKS "model-output sources (Python)") and are the first sources of
-    # llm-output-rendered-as-html; the pattern-sinks and first 4
+    # The pattern-sources are shared with llm-output-to-code-execution and are the first
+    # sources of llm-output-to-cypher (build.py SHARED_BLOCKS "model-output sources (Python)")
+    # and llm-output-rendered-as-html; the pattern-sinks and first 4
     # sanitizers with mcp-tool-arg-to-sql and agent-tool-arg-to-sql ("SQL sinks (Python)",
-    # "SQL sanitizers (Python)"): edit each block with its group.
+    # "SQL sanitizers (Python)"), and the first 3 sanitizers with llm-output-to-cypher
+    # ("allowlist sanitizers (Python, model-output queries)"): edit each block with its group.
     languages: [python]
     severity: ERROR
     message: >-
@@ -245,7 +246,8 @@ rules:
           - focus-metavariable: $Q
     pattern-sanitizers:
       # The first 4 are shared with mcp-tool-arg-to-sql and agent-tool-arg-to-sql (build.py
-      # SHARED_BLOCKS "SQL sanitizers (Python)"): edit them together.
+      # SHARED_BLOCKS "SQL sanitizers (Python)"), and the first 3 with llm-output-to-cypher
+      # ("allowlist sanitizers (Python, model-output queries)"): edit them together.
       # An allowlist check before use: re.fullmatch, or re.match / re.search with a pattern
       # anchored at the end (a start-only re.match lets "id; DROP ..." through).
       - by-side-effect: true

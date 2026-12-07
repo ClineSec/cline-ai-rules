@@ -426,6 +426,8 @@ SHARED_BLOCKS = {
         ("llm-output-to-sql", "mcp-tool-arg-to-sql", "agent-tool-arg-to-sql"), "pattern-sinks", None, None),
     "SQL sanitizers (Python)": (
         ("llm-output-to-sql", "mcp-tool-arg-to-sql", "agent-tool-arg-to-sql"), "pattern-sanitizers", 0, 4),
+    "allowlist sanitizers (Python, model-output queries)": (
+        ("llm-output-to-sql", "llm-output-to-cypher"), "pattern-sanitizers", 0, 3),
     "SQL sinks (TypeScript)": (
         ("llm-output-to-sql-ts", "mcp-tool-arg-to-sql-ts", "agent-tool-arg-to-sql-ts"),
         "pattern-sinks", None, None),
@@ -434,9 +436,11 @@ SHARED_BLOCKS = {
         "pattern-sanitizers", -6, None),
     "tool-argument SQL sanitizers (TypeScript)": (
         ("mcp-tool-arg-to-sql-ts", "agent-tool-arg-to-sql-ts"), "pattern-sanitizers", 1, None),
+    # llm-output-to-cypher adds LLMGraphTransformer sources after the shared 18.
     "model-output sources (Python)": (
-        ("llm-output-to-code-execution", "llm-output-to-sql", "llm-output-as-template"),
-        "pattern-sources", None, None),
+        ("llm-output-to-code-execution", "llm-output-to-sql", "llm-output-as-template",
+         "llm-output-to-cypher"),
+        "pattern-sources", 0, 18),
     "model-output sources (Python, HTML rule)": (
         ("llm-output-to-code-execution", "llm-output-rendered-as-html"), "pattern-sources", 0, 18),
     "model-output sources (TypeScript)": (
