@@ -25181,10 +25181,12 @@ rules:
     that runs with the base repository''s secrets and token, and runs a coding agent in that checkout.
     Whoever opened the pull request controls what the agent reads there: Claude Code runs the checkout''s
     hooks, MCP servers, and settings env in headless runs, and any agent that can run commands or edit
-    files takes the checkout''s AGENTS.md, docs, and code comments as instructions. Run the agent on the
-    base branch and check the pull request out into a subdirectory as data (actions/checkout with path:),
-    pass --setting-sources user to Claude Code, give the agent read-only tools, or move the job to a pull_request
-    trigger with no secrets.'
+    files takes the checkout''s AGENTS.md, docs, and code comments as instructions (Junie also reads .junie/guidelines.md).
+    Run the agent on the base branch and check the pull request out into a subdirectory as data (actions/checkout
+    with path:), pass --setting-sources user to Claude Code, give the agent read-only tools, or move the
+    job to a pull_request trigger with no secrets. Junie has no read-only setting and checks out the pull
+    request branch itself, so do not run it on pull_request_target or issue_comment for outside contributors''
+    pull requests.'
   paths:
     include:
     - .github/workflows/*.yml
@@ -25279,6 +25281,14 @@ rules:
                   (?:core|coreTools)\\\\?\" \\s*+ : \\s*+ \\[ [^\\]]*? \\\\?\"\n      (?: run_shell_command\
                   \ (?: \\\\?\" | \\( \\s*+ (?! (?&ro) ) )\n        | ShellTool | write_file | replace\
                   \ | WriteFileTool | EditTool ) )\n# --- run-gemini-cli acting test (end) ---"
+      - patterns:
+        - pattern: 'uses: $AG'
+        - metavariable-regex:
+            metavariable: $AG
+            regex: ^["']?(?i:jetbrains)/junie-github-action@
+        - metavariable-regex:
+            metavariable: $ON
+            regex: (?s).*?(?<![\w-])(?:pull_request_target|issue_comment)(?![\w-])
       - patterns:
         - pattern: 'run: $CMD'
         - metavariable-regex:
@@ -25466,6 +25476,7 @@ rules:
     - goose
     - opencode
     - kiro-cli
+    - junie
     references:
     - https://code.claude.com/docs/en/permissions#what-runs-before-you-trust-a-folder
     - https://github.com/anthropics/claude-code-action/blob/v1.0.258/base-action/src/parse-sdk-options.ts
@@ -25473,6 +25484,8 @@ rules:
     - https://github.com/openai/codex-action/blob/v1.13/docs/security.md
     - https://github.com/google-github-actions/run-gemini-cli/blob/v0.1.22/action.yml
     - https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/
+    - https://github.com/JetBrains/junie-github-action/blob/v1.10.3/README.md#security-considerations
+    - https://github.com/JetBrains/junie-github-action/blob/v1.10.3/src/github/operations/branch.ts
     owasp:
     - LLM04:2026 - Supply Chain
     - LLM03:2025 - Supply Chain
@@ -25489,9 +25502,12 @@ rules:
   severity: ERROR
   message: 'This step turns off the agent action''s write-access check for everyone, and the agent can
     edit files or run commands. Anyone with a GitHub account (or any GitHub App) can open an issue or
-    comment and tell the agent what to do, with the job''s token and secrets. Remove the "*" (list the
-    specific users or bots instead), or keep the open bot read-only: no Bash or edit tools in claude_args,
-    codex-action with permission-profile ":read-only", and a token that cannot write.'
+    comment and tell the agent what to do, with the job''s token and secrets. For the JetBrains Junie
+    action, allowed_bots "*" lets any GitHub App start Junie, which skips the write-access check for apps:
+    an app installed only on a fork can push to a pull request branch and run Junie with this job''s token
+    and secrets. Remove the "*" (list the specific users or bots instead), or keep the open bot read-only:
+    no Bash or edit tools in claude_args, codex-action with permission-profile ":read-only", and a token
+    that cannot write. Junie has no read-only setting, so list its bots by name.'
   paths:
     include:
     - .github/workflows/*.yml
@@ -25581,6 +25597,32 @@ rules:
       - metavariable-regex:
           metavariable: $ON
           regex: (?s).*?(?<![\w-])(?:issues|issue_comment|discussion|discussion_comment|pull_request_target|pull_request_review|pull_request_review_comment|workflow_run)(?![\w-])
+    - patterns:
+      - pattern-inside: 'uses: $A
+
+          ...
+
+          '
+      - metavariable-regex:
+          metavariable: $A
+          regex: ^["']?(?i:jetbrains)/junie-github-action@
+      - pattern: 'allowed_bots: $W'
+      - metavariable-regex:
+          metavariable: $W
+          regex: ^["']?\s*\*\s*["']?$
+      - pattern-inside: '$ONKEY: $ON
+
+          ...
+
+          jobs: $_
+
+          '
+      - metavariable-regex:
+          metavariable: $ONKEY
+          regex: ^["']?on["']?$
+      - metavariable-regex:
+          metavariable: $ON
+          regex: (?s).*?(?<![\w-])(?:issues|issue_comment|pull_request_target|pull_request_review|pull_request_review_comment)(?![\w-])
   - metavariable-regex:
       metavariable: $W
       regex: ^["']?(?:[^"',]*,)*\s*\*\s*(?:,[^"']*)?["']?$
@@ -25690,12 +25732,16 @@ rules:
     - github-actions
     - claude-code
     - codex
+    - junie
     references:
     - https://github.com/anthropics/claude-code-action/blob/v1.0.258/action.yml
     - https://github.com/anthropics/claude-code-action/blob/v1.0.258/docs/security.md
     - https://github.com/anthropics/claude-code-action/blob/v1.0.258/src/github/validation/permissions.ts
     - https://github.com/openai/codex-action/blob/v1.13/action.yml
     - https://github.com/openai/codex-action/blob/v1.13/docs/security.md
+    - https://github.com/JetBrains/junie-github-action/blob/v1.10.3/action.yml
+    - https://github.com/JetBrains/junie-github-action/blob/v1.10.3/README.md#security-considerations
+    - https://github.com/JetBrains/junie-github-action/blob/v1.10.3/src/github/validation/actor.ts
     owasp:
     - LLM03:2026 - Excessive Agency
     - LLM06:2025 - Excessive Agency

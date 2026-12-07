@@ -10,6 +10,12 @@ rules:
     # A read-only agent open to everyone (a Q&A bot) is what the switch is for, and is not
     # reported.
     #
+    # JetBrains/junie-github-action checks write access for people, but lets GitHub Apps
+    # (actors ending in [bot]) past that check and filters them only by allowed_bots; "*"
+    # lets any app in, including one installed only on a fork that pushes to a pull request
+    # branch. Junie edits, commits, and pushes, and no input limits its tools, so it is
+    # always treated as acting.
+    #
     # When the step's prompt or env carries text from the event (an issue body, a comment),
     # gha-ai-agent-untrusted-trigger already reports that line, so this rule stays quiet on
     # the step. What remains here is mostly tag mode, where the commenter's own words are the
@@ -20,9 +26,13 @@ rules:
       This step turns off the agent action's write-access check for everyone, and the agent
       can edit files or run commands. Anyone with a GitHub account (or any GitHub App) can
       open an issue or comment and tell the agent what to do, with the job's token and
-      secrets. Remove the "*" (list the specific users or bots instead), or keep the open
-      bot read-only: no Bash or edit tools in claude_args, codex-action with
-      permission-profile ":read-only", and a token that cannot write.
+      secrets. For the JetBrains Junie action, allowed_bots "*" lets any GitHub App start
+      Junie, which skips the write-access check for apps: an app installed only on a fork
+      can push to a pull request branch and run Junie with this job's token and secrets.
+      Remove the "*" (list the specific users or bots instead), or keep the open bot
+      read-only: no Bash or edit tools in claude_args, codex-action with permission-profile
+      ":read-only", and a token that cannot write. Junie has no read-only setting, so list
+      its bots by name.
     paths:
       include:
         - ".github/workflows/*.yml"
@@ -141,6 +151,31 @@ rules:
               - metavariable-regex:
                   metavariable: $ON
                   regex: (?s).*?(?<![\w-])(?:issues|issue_comment|discussion|discussion_comment|pull_request_target|pull_request_review|pull_request_review_comment|workflow_run)(?![\w-])
+          # JetBrains/junie-github-action v1.10.3: allowed_bots "*" as the whole value (in a
+          # list, "*" only names a bot called "*"). Junie always acts, and silent_mode does
+          # not stop it running. workflow_run is left out: for a run from a fork Junie also
+          # checks the fork's owner.
+          - patterns:
+              - pattern-inside: |
+                  uses: $A
+                  ...
+              - metavariable-regex:
+                  metavariable: $A
+                  regex: ^["']?(?i:jetbrains)/junie-github-action@
+              - pattern: 'allowed_bots: $W'
+              - metavariable-regex:
+                  metavariable: $W
+                  regex: ^["']?\s*\*\s*["']?$
+              - pattern-inside: |
+                  $ONKEY: $ON
+                  ...
+                  jobs: $_
+              - metavariable-regex:
+                  metavariable: $ONKEY
+                  regex: ^["']?on["']?$
+              - metavariable-regex:
+                  metavariable: $ON
+                  regex: (?s).*?(?<![\w-])(?:issues|issue_comment|pull_request_target|pull_request_review|pull_request_review_comment)(?![\w-])
       # "*" alone or as one entry of the comma-separated list.
       - metavariable-regex:
           metavariable: $W
@@ -228,10 +263,13 @@ rules:
       confidence: HIGH
       likelihood: MEDIUM
       impact: HIGH
-      technology: [github-actions, claude-code, codex]
+      technology: [github-actions, claude-code, codex, junie]
       references:
         - https://github.com/anthropics/claude-code-action/blob/v1.0.258/action.yml
         - https://github.com/anthropics/claude-code-action/blob/v1.0.258/docs/security.md
         - https://github.com/anthropics/claude-code-action/blob/v1.0.258/src/github/validation/permissions.ts
         - https://github.com/openai/codex-action/blob/v1.13/action.yml
         - https://github.com/openai/codex-action/blob/v1.13/docs/security.md
+        - https://github.com/JetBrains/junie-github-action/blob/v1.10.3/action.yml
+        - https://github.com/JetBrains/junie-github-action/blob/v1.10.3/README.md#security-considerations
+        - https://github.com/JetBrains/junie-github-action/blob/v1.10.3/src/github/validation/actor.ts

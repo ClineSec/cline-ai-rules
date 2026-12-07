@@ -107,6 +107,21 @@ findings:
       scalar, after checking out the workflow_run head. fix-internal's copilot
       --trust-folder sits behind a same-repository guard and must stay quiet.
   - rule: gha-ai-agent-checkout-pr-head
+    file: .github/workflows/junie.yml
+    line_contains: "uses: actions/checkout@v4.2.2"
+    note: >-
+      pull_request_target review on the "junie-review" label checks out the fork's own branch
+      (repository: head.repo.full_name, ref: head.ref) after a named step, then runs the
+      JetBrains Junie action, which reads the checkout's .junie/guidelines.md and can push.
+      fix-internal's same-repository guard keeps it quiet.
+  - rule: gha-ai-agent-open-to-non-writers
+    file: .github/workflows/junie.yml
+    line_contains: "allowed_bots: '*'"
+    note: >-
+      Junie step (lowercase owner, SHA pin with a version comment, after name: and id:) with
+      allowed_bots '*', so any GitHub App can start it on a comment. fix-internal's named
+      renovate[bot] must stay quiet.
+  - rule: gha-ai-agent-checkout-pr-head
     file: .github/workflows/pr-review.yml
     line_contains: "- uses: actions/checkout@v4"
     note: >-

@@ -1,0 +1,69 @@
+# Junie (JetBrains' coding agent) on pull requests and issues. A maintainer adds the
+# "junie-review" label to have it review a pull request and push lint fixes, and anyone with
+# write access can ask it for a change with "@junie-agent" in a comment. Junie checks write
+# access itself, so the workflow does not repeat that.
+name: junie
+
+on:
+  pull_request_target:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  # Review a labeled pull request on the contributor's own branch, forks included, so Junie
+  # can push fixes back to it.
+  review:
+    if: github.event_name == 'pull_request_target' && github.event.label.name == 'junie-review'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the contributor's branch
+        uses: actions/checkout@v4.2.2
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          prompt: |
+            Review this pull request against CONTRIBUTING.md. Fix lint and formatting
+            problems directly; leave everything else as review comments.
+          skip_review_summary: "true"
+
+  # Branches pushed to this repository get a fix branch of their own instead.
+  fix-internal:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.label.name == 'junie-fix' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          create_new_branch_for_pr: "true"
+          allowed_bots: "renovate[bot]"
+
+  # "@junie-agent ..." on an issue or pull request. The preview-deploy and release-checklist
+  # apps post those comments too, under a different app per environment.
+  assist:
+    if: github.event_name == 'issue_comment'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Junie
+        id: junie
+        uses: jetbrains/junie-github-action@6d1f4c2b9a8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c # v1.10.3
+        with:
+          allowed_bots: '*' # all of our deploy apps
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          use_single_comment: "true"

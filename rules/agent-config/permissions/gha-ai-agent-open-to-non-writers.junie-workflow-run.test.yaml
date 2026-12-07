@@ -1,0 +1,22 @@
+# Fixture for gha-ai-agent-open-to-non-writers: Junie on workflow_run and push. For a run
+# from a fork Junie also checks the fork's owner, and push needs write access already, so
+# allowed_bots "*" opens nothing to outsiders here.
+name: junie-fix-ci
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+  push:
+    branches: [main]
+jobs:
+  fix:
+    if: github.event_name == 'push' || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          # ok: gha-ai-agent-open-to-non-writers
+          allowed_bots: "*"
+          prompt: "Fix the failing CI run and open a pull request."

@@ -1,0 +1,67 @@
+# Fixture for gha-ai-agent-checkout-pr-head: JetBrains/junie-github-action. Junie edits,
+# commits, and pushes, no input limits its tools, and it reads the checkout's
+# .junie/guidelines.md and project files, so any Junie step counts, whatever its inputs.
+name: junie-review
+on:
+  pull_request_target:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      # ruleid: gha-ai-agent-checkout-pr-head
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          prompt: "Review this pull request"
+  review-silent:
+    runs-on: ubuntu-latest
+    steps:
+      # ruleid: gha-ai-agent-checkout-pr-head
+      - run: gh pr checkout ${{ github.event.issue.number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: "jetbrains/junie-github-action@0123456789abcdef0123456789abcdef01234567"
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          silent_mode: "true"
+  # The base branch: no ref.
+  base:
+    runs-on: ubuntu-latest
+    steps:
+      # ok: gha-ai-agent-checkout-pr-head
+      - uses: actions/checkout@v4
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+  # The pull request goes into a subdirectory as data.
+  subdir:
+    runs-on: ubuntu-latest
+    steps:
+      # ok: gha-ai-agent-checkout-pr-head
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          prompt: "Summarize the changes under pr/ in one comment."
+  # Only the name, in a run: line.
+  echo-only:
+    runs-on: ubuntu-latest
+    steps:
+      # ok: gha-ai-agent-checkout-pr-head
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      # junie-github-action is not run here.
+      - run: echo "JetBrains/junie-github-action@v1 runs in junie.yml"

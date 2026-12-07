@@ -16,3 +16,14 @@ jobs:
       - uses: anthropics/claude-code-action@v1
         with:
           prompt: "Review this pull request."
+  junie:
+    runs-on: ubuntu-latest
+    steps:
+      # ok: gha-ai-agent-checkout-pr-head
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          prompt: "Review this pull request."

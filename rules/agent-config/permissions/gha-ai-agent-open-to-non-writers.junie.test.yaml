@@ -1,0 +1,84 @@
+# Fixture for gha-ai-agent-open-to-non-writers: JetBrains/junie-github-action. Junie checks
+# write access for people, but GitHub Apps skip that check and are let in by allowed_bots
+# alone; "*" (the whole value) lets every app in.
+name: junie
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, synchronize, labeled]
+jobs:
+  junie:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Trigger-phrase mode: "@junie-agent ..." is the instruction.
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          # ruleid: gha-ai-agent-open-to-non-writers
+          allowed_bots: "*"
+      - uses: "JetBrains/junie-github-action@v1.10.3"
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          # ruleid: gha-ai-agent-open-to-non-writers
+          allowed_bots: '*'
+      # Silent mode skips comments and commits, but Junie still runs with the job's token.
+      - uses: jetbrains/junie-github-action@0123456789abcdef0123456789abcdef01234567
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          silent_mode: "true"
+          # ruleid: gha-ai-agent-open-to-non-writers
+          allowed_bots: " * "
+      # A fixed prompt with no event text: the bot's event still starts the agent.
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          # ruleid: gha-ai-agent-open-to-non-writers
+          allowed_bots: "*"
+          prompt: "Fix the failing lint checks on this branch and push the result."
+      # Junie reads "*" only as the whole value: in a list it names a bot called "*".
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          # ok: gha-ai-agent-open-to-non-writers
+          allowed_bots: "renovate, *"
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          # ok: gha-ai-agent-open-to-non-writers
+          allowed_bots: "dependabot[bot], renovate"
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          # ok: gha-ai-agent-open-to-non-writers
+          allowed_bots: ""
+      # ok: gha-ai-agent-open-to-non-writers
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+      # The prompt carries the comment: left to gha-ai-agent-untrusted-trigger, as for
+      # claude-code-action.
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          # ok: gha-ai-agent-open-to-non-writers
+          allowed_bots: "*"
+          prompt: "Answer this comment: ${{ github.event.comment.body }}"
+      # Not Junie, and not an action the rule knows.
+      - uses: some-org/other-action@v1
+        with:
+          # ok: gha-ai-agent-open-to-non-writers
+          allowed_bots: "*"
+      # ok: gha-ai-agent-open-to-non-writers
+      - run: echo "junie-github-action takes allowed_bots, see junie.yml"
+  # An author_association gate keeps outsiders out.
+  gated:
+    if: contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          # ok: gha-ai-agent-open-to-non-writers
+          allowed_bots: "*"

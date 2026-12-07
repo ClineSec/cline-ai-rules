@@ -17,6 +17,12 @@ rules:
     # including AGENTS.md / GEMINI.md and code comments, are then instructions an outsider
     # wrote to an agent that holds the job's token and secrets.
     #
+    # JetBrains/junie-github-action is reported whatever its inputs: it edits, commits, and
+    # pushes by default, no input limits its tools, and it reads the checkout's
+    # .junie/guidelines.md. Junie runs only for writers, but a maintainer's label or
+    # "@junie-agent" comment on an outsider's pull request is enough. On workflow_run alone
+    # it is not reported: Junie skips runs from forks whose owner lacks write access.
+    #
     # A job with a workspace-trust switch (GEMINI_CLI_TRUST_WORKSPACE, --skip-trust,
     # --dangerously-bypass-hook-trust, codex exec / codex review --trust, --trust-folder,
     # Copilot prompt-mode env, cursor-agent --trust / --approve-mcps, claude ultrareview's
@@ -32,10 +38,12 @@ rules:
       in that checkout. Whoever opened the pull request controls what the agent reads there:
       Claude Code runs the checkout's hooks, MCP servers, and settings env in headless runs,
       and any agent that can run commands or edit files takes the checkout's AGENTS.md, docs,
-      and code comments as instructions. Run the agent on the base branch and check the pull
-      request out into a subdirectory as data (actions/checkout with path:), pass
-      --setting-sources user to Claude Code, give the agent read-only tools, or move the job
-      to a pull_request trigger with no secrets.
+      and code comments as instructions (Junie also reads .junie/guidelines.md). Run the
+      agent on the base branch and check the pull request out into a subdirectory as data
+      (actions/checkout with path:), pass --setting-sources user to Claude Code, give the
+      agent read-only tools, or move the job to a pull_request trigger with no secrets. Junie
+      has no read-only setting and checks out the pull request branch itself, so do not run
+      it on pull_request_target or issue_comment for outside contributors' pull requests.
     paths:
       include:
         - ".github/workflows/*.yml"
@@ -202,6 +210,19 @@ rules:
                                     (?: run_shell_command (?: \\?" | \( \s*+ (?! (?&ro) ) )
                                       | ShellTool | write_file | replace | WriteFileTool | EditTool ) )
                               # --- run-gemini-cli acting test (end) ---
+            # JetBrains/junie-github-action v1.10.3, whatever its inputs: it edits, commits,
+            # and pushes, no input limits its tools, and it reads the checkout's
+            # .junie/guidelines.md. Not on workflow_run alone: Junie skips a run from a fork
+            # unless the fork's owner has write access. (Conditions inside a
+            # metavariable-pattern see $ON, bound outside.)
+            - patterns:
+                - pattern: 'uses: $AG'
+                - metavariable-regex:
+                    metavariable: $AG
+                    regex: ^["']?(?i:jetbrains)/junie-github-action@
+                - metavariable-regex:
+                    metavariable: $ON
+                    regex: (?s).*?(?<![\w-])(?:pull_request_target|issue_comment)(?![\w-])
             # Agent CLIs with a switch that lets them run commands or edit files, with the
             # regex gha-ai-agent-untrusted-trigger uses (build.py checks the two match).
             - patterns:
@@ -514,7 +535,7 @@ rules:
       confidence: MEDIUM
       likelihood: MEDIUM
       impact: HIGH
-      technology: [github-actions, claude-code, codex, gemini-cli, copilot-cli, cursor-cli, cline-cli, amp, goose, opencode, kiro-cli]
+      technology: [github-actions, claude-code, codex, gemini-cli, copilot-cli, cursor-cli, cline-cli, amp, goose, opencode, kiro-cli, junie]
       references:
         - https://code.claude.com/docs/en/permissions#what-runs-before-you-trust-a-folder
         - https://github.com/anthropics/claude-code-action/blob/v1.0.258/base-action/src/parse-sdk-options.ts
@@ -522,3 +543,5 @@ rules:
         - https://github.com/openai/codex-action/blob/v1.13/docs/security.md
         - https://github.com/google-github-actions/run-gemini-cli/blob/v0.1.22/action.yml
         - https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/
+        - https://github.com/JetBrains/junie-github-action/blob/v1.10.3/README.md#security-considerations
+        - https://github.com/JetBrains/junie-github-action/blob/v1.10.3/src/github/operations/branch.ts

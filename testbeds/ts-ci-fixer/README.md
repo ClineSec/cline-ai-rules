@@ -40,4 +40,5 @@ and there are no real credentials. Expected findings are listed in `expectations
 | `ci-fixer.code-workspace` | VS Code workspace for the service and the docs preview, with the team's terminal auto-approve rules (and VS Code's built-in ones switched off) |
 | `ops/flake-bisect/` | Editor settings contributed with the flake bisect helper |
 | `.github/workflows/deep-review.yml` | Claude Code ultrareview of labeled pull requests, of the built tree, and on a maintainer's `/ultrareview` comment |
+| `.github/workflows/junie.yml` | JetBrains Junie reviews of labeled pull requests on the contributor's branch, fix branches for internal pull requests, and `@junie-agent` comments that deploy apps may post too |
 | `src/a2a/` | The fixer as an A2A agent for other agents in the org (`server.ts`), and the runner-facing release server that checks a runner token (`releaseServer.ts`, `runnerTokens.ts`) |

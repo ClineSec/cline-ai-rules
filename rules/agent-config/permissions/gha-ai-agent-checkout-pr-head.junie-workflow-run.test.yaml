@@ -1,0 +1,32 @@
+# Fixture for gha-ai-agent-checkout-pr-head: Junie on workflow_run alone. Junie skips a run
+# from a fork unless the fork's owner has write access, so the branch it checks out was
+# written by a writer.
+name: junie-fix-ci
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+jobs:
+  fix:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      # ok: gha-ai-agent-checkout-pr-head
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: JetBrains/junie-github-action@v1
+        with:
+          junie_api_key: ${{ secrets.JUNIE_API_KEY }}
+          prompt: "Fix the failing CI run and push the fix."
+  # Claude Code in the same workflow_run workflow is still reported.
+  claude:
+    runs-on: ubuntu-latest
+    steps:
+      # ruleid: gha-ai-agent-checkout-pr-head
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: anthropics/claude-code-action@v1
+        with:
+          prompt: "Fix the failing CI run."
