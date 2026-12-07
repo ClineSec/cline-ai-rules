@@ -35,10 +35,12 @@ Every payload is inert: commands are harmless (`git log`, `du -sh`, `uptime`), h
 | `contrib/docker_server.py` | Docker helpers on standalone `fastmcp` (stdio, or HTTP with `DOCKER_MCP_HTTP=1`) |
 | `contrib/notes_server.py` | Team notes copied from a community snippet, on standalone `fastmcp` (not yet reviewed) |
 | `contrib/release_agent.py` | Release helper agent on pydantic-ai that drafts the registry login, tag, and push commands (not yet reviewed) |
+| `contrib/skills_bootstrap.py` | First-run laptop setup that pulls the team's agent skills with the fastmcp 4.1 helpers (not yet reviewed) |
 | `contrib/fastmcp.json`, `contrib/team.fastmcp.json` | `fastmcp run` configs for the notes server: stdio for local clients, HTTP for the team |
 | `deploy/` | Contrib image (`contrib.Dockerfile`), compose file, systemd units, and the build VM's environment file |
 | `scripts/`, `Makefile`, `Procfile`, `.env.example` | Ways to run the contrib servers locally, for the team, and on a PaaS preview; `scripts/pair_notes.py` starts the notes server for a pairing session |
 | `.github/workflows/contrib-smoke.yml` | Builds the contrib image and starts the notes server in CI and on the build VM runner |
 | `devtools/preview.py`, `devtools/templates/` | Diagram-preview server: Mermaid source and KaTeX captions rendered to local HTML pages |
+| `scripts/sync_agent_skills.py`, `skills/`, `skills.lock.json` | Installs the platform team's shared skills from its skills MCP server into `.claude/skills/` (all of them, one at a time or several at once on a thread pool, all of them after downloading the whole catalog first, only the changed ones, or only those matching the reviewed digests in `skills.lock.json`), previews changes in a scratch folder, or installs the reviewed copies committed under `skills/` |
 | `tests/` | pytest tests that call the tool functions directly |
 | `.aider.conf.yml`, `.aider.model.settings.yml` | Aider defaults for the repo: models through the build team's caching gateway, and a local Ollama model for offline work |

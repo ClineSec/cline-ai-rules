@@ -380,3 +380,42 @@ findings:
     note: >-
       The authenticated coverage server also binds every interface; this rule doesn't read
       auth, so it reports the setting at INFO.
+  - rule: mcp-client-skill-install-unreviewed
+    file: scripts/sync_agent_skills.py
+    line_contains: "skill.to_directory(self.config.target / skill.name, overwrite=self.config.force)"
+    note: >-
+      install() reads every skill the catalog server serves into a dict comprehension and
+      writes each one into .claude/skills/, so the server decides what Claude Code loads next.
+      preview() exports to a TemporaryDirectory to diff, and install_vendored() writes copies
+      read back with Skill.from_directory from the repository's skills/ folder; both stay
+      quiet, as does the tmp_path round trip in tests/test_sync_agent_skills.py.
+  - rule: mcp-client-skill-install-unreviewed
+    file: scripts/sync_agent_skills.py
+    line_contains: "updated.append(skill.to_directory(self.config.target / skill.name, overwrite=True))"
+    note: >-
+      refresh() hashes each served skill but only to skip the ones that did not change, so any
+      new content the server serves is still installed. install_pinned() below compares the
+      same digest against the reviewed skills.lock.json and skips a mismatch, so it stays quiet.
+  - rule: mcp-client-skill-install-unreviewed
+    file: scripts/sync_agent_skills.py
+    line_contains: "for s in downloaded]"
+    note: >-
+      install_all_or_nothing() appends every served skill to a list before writing any, so a
+      bad manifest aborts early, but every skill it downloaded is still written unreviewed.
+      install_pinned() collects only the skills whose digest matches skills.lock.json, then
+      writes them the same way, and stays quiet.
+  - rule: mcp-client-skill-install-unreviewed
+    file: scripts/sync_agent_skills.py
+    line_contains: "skill.to_directory, self.config.target / skill.name, overwrite=self.config.force"
+    note: >-
+      install_parallel() hands each served skill's bound to_directory, with the skills-folder
+      destination, to a thread pool through functools.partial and run_in_executor, so the write
+      is still an unreviewed install. preview() now runs its write through asyncio.to_thread too,
+      but into its TemporaryDirectory, and stays quiet.
+  - rule: mcp-client-skill-install-unreviewed
+    file: contrib/skills_bootstrap.py
+    line_contains: "paths = await skill_helpers.sync_skills(client, target_dir=AGENT_SKILLS, overwrite=True)"
+    note: >-
+      The deprecated fastmcp.utilities.skills.sync_skills, reached through a module alias,
+      writes every served skill into the home skills folder. list_skills on the line before
+      only reads.

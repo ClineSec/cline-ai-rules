@@ -39363,6 +39363,267 @@ rules:
     - LLM05:2025 - Improper Output Handling
     - ASI05 - Unexpected Code Execution (RCE)
     - v1.01-C7.1.1 - Output Format Enforcement
+- id: mcp-client-skill-install-unreviewed
+  mode: taint
+  languages:
+  - python
+  severity: WARNING
+  message: 'This code installs the skills an MCP server serves into a skills folder an agent loads, with
+    no review step. `read_skill` (and the deprecated `download_skill` / `sync_skills`) checks each file
+    only against the manifest that the same server sends, so whoever runs that server, or takes it over,
+    chooses the instructions and scripts the agent loads at its next start, and some agents run shell
+    from a skill as it loads. Install skills from a reviewed, pinned source instead: compare each file''s
+    digest against a list kept in this repository before writing it, or write to a staging folder and
+    require a human review step before anything reaches the skills folder.'
+  pattern-sources:
+  - pattern: $C.read_skill(...)
+  - pattern: fastmcp.utilities.skills.sync_skills(...)
+  - pattern: fastmcp.utilities.skills.download_skill(...)
+  pattern-propagators:
+  - pattern: $L.append($X)
+    from: $X
+    to: $L
+  - pattern: $L.extend($X)
+    from: $X
+    to: $L
+  - pattern: $L.insert($I, $X)
+    from: $X
+    to: $L
+  - pattern: $L.appendleft($X)
+    from: $X
+    to: $L
+  pattern-sanitizers:
+  - pattern: $K.from_directory(...)
+  - pattern: $K.from_package(...)
+  - patterns:
+    - pattern-either:
+      - pattern: $L.append($X)
+      - pattern: $L.extend($X)
+      - pattern: $L.insert($I, $X)
+      - pattern: $L.appendleft($X)
+    - pattern-either:
+      - pattern-inside:
+          patterns:
+          - pattern-either:
+            - patterns:
+              - pattern-inside: "if $COND:\n  ...\n"
+              - pattern-not: "if $COND:\n  ...\nelse:\n  ...\n"
+            - pattern-inside: "if $COND:\n  ...\n  <... $L.append(...) ...>\n  ...\nelse:\n  ...\n"
+            - pattern-inside: "if $COND:\n  ...\n  <... $L.extend(...) ...>\n  ...\nelse:\n  ...\n"
+            - pattern-inside: "if $COND:\n  ...\n  <... $L.insert(...) ...>\n  ...\nelse:\n  ...\n"
+            - pattern-inside: "if $COND:\n  ...\n  <... $L.appendleft(...) ...>\n  ...\nelse:\n  ...\n"
+          - metavariable-regex:
+              metavariable: $COND
+              regex: (?s)^(?!\s*not\b)(?!.*(?:!=|\bnot\s+in\b|\bis\s+not\b))(?!.*(?i:chang|differ|stale|outdated|modified))(?=.*(?i:digest|sha256|hash|confirm|review)).*
+      - pattern-inside:
+          patterns:
+          - pattern-either:
+            - pattern-inside: "if $COND:\n  ...\n  continue\n...\n"
+            - pattern-inside: "if $COND:\n  ...\n  raise $E\n...\n"
+            - pattern-inside: "if $COND:\n  ...\n  return\n...\n"
+            - pattern-inside: "if $COND:\n  ...\n  return $R\n...\n"
+          - metavariable-regex:
+              metavariable: $COND
+              regex: (?s)^(?=\s*not\b|.*(?:!=|\bnot\s+in\b|\bis\s+not\b))(?!.*(?i:chang|differ|stale|outdated|modified))(?=.*(?i:digest|sha256|hash|confirm|review)).*
+    - focus-metavariable: $X
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: fastmcp.utilities.skills.sync_skills($CL, $DEST, ...)
+      - pattern: fastmcp.utilities.skills.sync_skills(..., target_dir=$DEST, ...)
+      - pattern: fastmcp.utilities.skills.download_skill($CL, $NAME, $DEST, ...)
+      - pattern: fastmcp.utilities.skills.download_skill(..., target_dir=$DEST, ...)
+    - pattern-not-inside:
+        patterns:
+        - pattern-either:
+          - pattern: fastmcp.utilities.skills.sync_skills($CL, $DEST, ...)
+          - pattern: fastmcp.utilities.skills.sync_skills(..., target_dir=$DEST, ...)
+          - pattern: fastmcp.utilities.skills.download_skill($CL, $NAME, $DEST, ...)
+          - pattern: fastmcp.utilities.skills.download_skill(..., target_dir=$DEST, ...)
+        - metavariable-pattern:
+            metavariable: $DEST
+            pattern-either:
+            - pattern: <... tmp_path ...>
+            - pattern: <... tmp_path_factory ...>
+            - pattern: <... tempfile.mkdtemp(...) ...>
+            - pattern: <... tempfile.gettempdir() ...>
+    - pattern-not-inside:
+        patterns:
+        - pattern-either:
+          - pattern-inside: "with tempfile.TemporaryDirectory(...) as $D:\n  ...\n"
+          - pattern-inside: '$D = <... tempfile.mkdtemp(...) ...>
+
+              ...
+
+              '
+          - pattern-inside: '$D = <... tempfile.TemporaryDirectory(...) ...>
+
+              ...
+
+              '
+          - pattern-inside: '$D = <... tempfile.gettempdir() ...>
+
+              ...
+
+              '
+          - pattern-inside: '$D = <... tmp_path ...>
+
+              ...
+
+              '
+          - pattern-inside: '$D = <... tmp_path_factory ...>
+
+              ...
+
+              '
+        - pattern-either:
+          - pattern: fastmcp.utilities.skills.sync_skills($CL, $DEST, ...)
+          - pattern: fastmcp.utilities.skills.sync_skills(..., target_dir=$DEST, ...)
+          - pattern: fastmcp.utilities.skills.download_skill($CL, $NAME, $DEST, ...)
+          - pattern: fastmcp.utilities.skills.download_skill(..., target_dir=$DEST, ...)
+        - metavariable-pattern:
+            metavariable: $DEST
+            pattern: <... $D ...>
+    - pattern-not-inside:
+        patterns:
+        - pattern-either:
+          - patterns:
+            - pattern-inside: "if $COND:\n  ...\n"
+            - pattern-not: "if $COND:\n  ...\nelse:\n  ...\n"
+          - pattern-inside: "if $COND:\n  ...\n  <... fastmcp.utilities.skills.sync_skills(...) ...>\n\
+              \  ...\nelse:\n  ...\n"
+          - pattern-inside: "if $COND:\n  ...\n  <... fastmcp.utilities.skills.download_skill(...) ...>\n\
+              \  ...\nelse:\n  ...\n"
+        - metavariable-regex:
+            metavariable: $COND
+            regex: (?s)^(?!\s*not\b)(?!.*(?:!=|\bnot\s+in\b|\bis\s+not\b))(?!.*(?i:chang|differ|stale|outdated|modified))(?=.*(?i:digest|sha256|hash|confirm|review)).*
+    - pattern-not-inside:
+        patterns:
+        - pattern-either:
+          - pattern-inside: "if $COND:\n  ...\n  continue\n...\n"
+          - pattern-inside: "if $COND:\n  ...\n  raise $E\n...\n"
+          - pattern-inside: "if $COND:\n  ...\n  return\n...\n"
+          - pattern-inside: "if $COND:\n  ...\n  return $R\n...\n"
+        - metavariable-regex:
+            metavariable: $COND
+            regex: (?s)^(?=\s*not\b|.*(?:!=|\bnot\s+in\b|\bis\s+not\b))(?!.*(?i:chang|differ|stale|outdated|modified))(?=.*(?i:digest|sha256|hash|confirm|review)).*
+  - patterns:
+    - pattern-either:
+      - pattern: $S.to_directory($DEST, ...)
+      - pattern: $S.to_directory(..., path=$DEST, ...)
+      - pattern: $F(..., $S.to_directory, $DEST, ...)
+      - pattern: $F(..., $S.to_directory, ..., path=$DEST, ...)
+    - pattern-not-inside:
+        patterns:
+        - pattern-either:
+          - pattern: $S.to_directory($DEST, ...)
+          - pattern: $S.to_directory(..., path=$DEST, ...)
+          - pattern: $F(..., $S.to_directory, $DEST, ...)
+          - pattern: $F(..., $S.to_directory, ..., path=$DEST, ...)
+        - metavariable-pattern:
+            metavariable: $DEST
+            pattern-either:
+            - pattern: <... tmp_path ...>
+            - pattern: <... tmp_path_factory ...>
+            - pattern: <... tempfile.mkdtemp(...) ...>
+            - pattern: <... tempfile.gettempdir() ...>
+    - pattern-not-inside:
+        patterns:
+        - pattern-either:
+          - pattern-inside: "with tempfile.TemporaryDirectory(...) as $D:\n  ...\n"
+          - pattern-inside: '$D = <... tempfile.mkdtemp(...) ...>
+
+              ...
+
+              '
+          - pattern-inside: '$D = <... tempfile.TemporaryDirectory(...) ...>
+
+              ...
+
+              '
+          - pattern-inside: '$D = <... tempfile.gettempdir() ...>
+
+              ...
+
+              '
+          - pattern-inside: '$D = <... tmp_path ...>
+
+              ...
+
+              '
+          - pattern-inside: '$D = <... tmp_path_factory ...>
+
+              ...
+
+              '
+        - pattern-either:
+          - pattern: $S.to_directory($DEST, ...)
+          - pattern: $S.to_directory(..., path=$DEST, ...)
+          - pattern: $F(..., $S.to_directory, $DEST, ...)
+          - pattern: $F(..., $S.to_directory, ..., path=$DEST, ...)
+        - metavariable-pattern:
+            metavariable: $DEST
+            pattern: <... $D ...>
+    - pattern-not-inside:
+        patterns:
+        - pattern-either:
+          - patterns:
+            - pattern-inside: "if $COND:\n  ...\n"
+            - pattern-not: "if $COND:\n  ...\nelse:\n  ...\n"
+          - pattern-inside: "if $COND:\n  ...\n  <... $X.to_directory(...) ...>\n  ...\nelse:\n  ...\n"
+          - pattern-inside: "if $COND:\n  ...\n  <... $F(..., $X.to_directory, ...) ...>\n  ...\nelse:\n\
+              \  ...\n"
+        - metavariable-regex:
+            metavariable: $COND
+            regex: (?s)^(?!\s*not\b)(?!.*(?:!=|\bnot\s+in\b|\bis\s+not\b))(?!.*(?i:chang|differ|stale|outdated|modified))(?=.*(?i:digest|sha256|hash|confirm|review)).*
+    - pattern-not-inside:
+        patterns:
+        - pattern-either:
+          - pattern-inside: "if $COND:\n  ...\n  continue\n...\n"
+          - pattern-inside: "if $COND:\n  ...\n  raise $E\n...\n"
+          - pattern-inside: "if $COND:\n  ...\n  return\n...\n"
+          - pattern-inside: "if $COND:\n  ...\n  return $R\n...\n"
+        - metavariable-regex:
+            metavariable: $COND
+            regex: (?s)^(?=\s*not\b|.*(?:!=|\bnot\s+in\b|\bis\s+not\b))(?!.*(?i:chang|differ|stale|outdated|modified))(?=.*(?i:digest|sha256|hash|confirm|review)).*
+    - focus-metavariable: $S
+  metadata:
+    category: security
+    subcategory:
+    - audit
+    pack-category: mcp-server
+    owasp-llm:
+    - LLM04:2026 - Supply Chain
+    - LLM03:2025 - Supply Chain
+    owasp-agentic:
+    - ASI04 - Agentic Supply Chain Vulnerabilities
+    owasp-mcp:
+    - MCP04:2025 - Software Supply Chain Attacks & Dependency Tampering
+    owasp-aisvs:
+    - v1.01-C10.1.1 - Component Integrity
+    mitre-atlas:
+    - 'AML.T0010.005 - AI Supply Chain Compromise: AI Agent Tool'
+    cwe:
+    - 'CWE-829: Inclusion of Functionality from Untrusted Control Sphere'
+    confidence: MEDIUM
+    likelihood: LOW
+    impact: HIGH
+    technology:
+    - mcp
+    - fastmcp
+    references:
+    - https://github.com/PrefectHQ/fastmcp/blob/v4.2.7/docs/servers/skills.mdx
+    - https://github.com/PrefectHQ/fastmcp/blob/v4.2.7/fastmcp_slim/fastmcp/client/mixins/skills.py
+    - https://github.com/PrefectHQ/fastmcp/blob/v4.2.7/fastmcp_slim/fastmcp/skills/skill.py
+    - https://github.com/PrefectHQ/fastmcp/blob/v4.2.7/fastmcp_slim/fastmcp/utilities/skills.py
+    - https://github.com/GenAI-Security-Project/GenAI-LLM-Top10/blob/main/2026/final/LLM04_SupplyChain.md
+    - https://cwe.mitre.org/data/definitions/829.html
+    owasp:
+    - LLM04:2026 - Supply Chain
+    - LLM03:2025 - Supply Chain
+    - ASI04 - Agentic Supply Chain Vulnerabilities
+    - MCP04:2025 - Software Supply Chain Attacks & Dependency Tampering
+    - v1.01-C10.1.1 - Component Integrity
 - id: mcp-config-auto-approve
   languages:
   - json

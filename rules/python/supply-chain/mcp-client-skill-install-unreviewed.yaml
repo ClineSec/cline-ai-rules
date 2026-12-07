@@ -1,0 +1,396 @@
+rules:
+  - id: mcp-client-skill-install-unreviewed
+    # fastmcp 4.2 client skills: Client.read_skill(uri) (and ClientGroup.read_skill(server,
+    # uri)) downloads a skill and checks each file's size and SHA-256 only against the
+    # manifest the same server sends (skills/get or its _manifest resource);
+    # Skill.to_directory(path, overwrite=False) writes it to disk. The docs' "Install skills
+    # into a local agent" loop writes every listed skill into ~/.claude/skills. The 4.1
+    # helpers fastmcp.utilities.skills.download_skill / sync_skills do the same write
+    # (deprecated in 4.2, removed in 4.3). Verified 2026-12-06 against fastmcp v4.2.7
+    # (fastmcp_slim/fastmcp/client/mixins/skills.py, client/group.py, skills/skill.py,
+    # utilities/skills.py, docs/servers/skills.mdx, examples/skills/client.py).
+    # Taint mode so the skill can pass through a comprehension, asyncio.gather, wait_for, or a
+    # list it was appended to, and be written directly or by a worker thread; the deprecated helpers are both source and sink, so the call
+    # reports itself.
+    mode: taint
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This code installs the skills an MCP server serves into a skills folder an agent loads,
+      with no review step. `read_skill` (and the deprecated `download_skill` / `sync_skills`)
+      checks each file only against the manifest that the same server sends, so whoever runs
+      that server, or takes it over, chooses the instructions and scripts the agent loads at its
+      next start, and some agents run shell from a skill as it loads. Install skills from a
+      reviewed, pinned source instead: compare each file's digest against a list kept in this
+      repository before writing it, or write to a staging folder and require a human review
+      step before anything reaches the skills folder.
+    pattern-sources:
+      - pattern: $C.read_skill(...)
+      - pattern: fastmcp.utilities.skills.sync_skills(...)
+      - pattern: fastmcp.utilities.skills.download_skill(...)
+    # "Download everything, then write": skills collected into a list in one loop and written
+    # in the next.
+    pattern-propagators:
+      - pattern: $L.append($X)
+        from: $X
+        to: $L
+      - pattern: $L.extend($X)
+        from: $X
+        to: $L
+      - pattern: $L.insert($I, $X)
+        from: $X
+        to: $L
+      - pattern: $L.appendleft($X)
+        from: $X
+        to: $L
+    pattern-sanitizers:
+      # A skill read back from disk or from a package is the copy kept here, not the server's,
+      # even when its path is built from the server skill's name.
+      - pattern: $K.from_directory(...)
+      - pattern: $K.from_package(...)
+      # A skill collected only after it passed the same digest or confirm gate that quiets a
+      # write (see the sinks below) is clean in the list it is collected into.
+      - patterns:
+          - pattern-either:
+              - pattern: $L.append($X)
+              - pattern: $L.extend($X)
+              - pattern: $L.insert($I, $X)
+              - pattern: $L.appendleft($X)
+          - pattern-either:
+              - pattern-inside:
+                  patterns:
+                    - pattern-either:
+                        - patterns:
+                            - pattern-inside: |
+                                if $COND:
+                                  ...
+                            - pattern-not: |
+                                if $COND:
+                                  ...
+                                else:
+                                  ...
+                        - pattern-inside: |
+                            if $COND:
+                              ...
+                              <... $L.append(...) ...>
+                              ...
+                            else:
+                              ...
+                        - pattern-inside: |
+                            if $COND:
+                              ...
+                              <... $L.extend(...) ...>
+                              ...
+                            else:
+                              ...
+                        - pattern-inside: |
+                            if $COND:
+                              ...
+                              <... $L.insert(...) ...>
+                              ...
+                            else:
+                              ...
+                        - pattern-inside: |
+                            if $COND:
+                              ...
+                              <... $L.appendleft(...) ...>
+                              ...
+                            else:
+                              ...
+                    - metavariable-regex:
+                        metavariable: $COND
+                        regex: '(?s)^(?!\s*not\b)(?!.*(?:!=|\bnot\s+in\b|\bis\s+not\b))(?!.*(?i:chang|differ|stale|outdated|modified))(?=.*(?i:digest|sha256|hash|confirm|review)).*'
+              - pattern-inside:
+                  patterns:
+                    - pattern-either:
+                        - pattern-inside: |
+                            if $COND:
+                              ...
+                              continue
+                            ...
+                        - pattern-inside: |
+                            if $COND:
+                              ...
+                              raise $E
+                            ...
+                        - pattern-inside: |
+                            if $COND:
+                              ...
+                              return
+                            ...
+                        - pattern-inside: |
+                            if $COND:
+                              ...
+                              return $R
+                            ...
+                    - metavariable-regex:
+                        metavariable: $COND
+                        regex: '(?s)^(?=\s*not\b|.*(?:!=|\bnot\s+in\b|\bis\s+not\b))(?!.*(?i:chang|differ|stale|outdated|modified))(?=.*(?i:digest|sha256|hash|confirm|review)).*'
+          - focus-metavariable: $X
+    pattern-sinks:
+      # The deprecated helpers write what they download themselves; the call is its own
+      # source, so it is reported where it is made.
+      - patterns:
+          - pattern-either:
+              - pattern: fastmcp.utilities.skills.sync_skills($CL, $DEST, ...)
+              - pattern: fastmcp.utilities.skills.sync_skills(..., target_dir=$DEST, ...)
+              - pattern: fastmcp.utilities.skills.download_skill($CL, $NAME, $DEST, ...)
+              - pattern: fastmcp.utilities.skills.download_skill(..., target_dir=$DEST, ...)
+          # A throwaway destination is an export, not an install: fastmcp's own examples
+          # write to a TemporaryDirectory, and tests write to pytest's tmp_path.
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern: fastmcp.utilities.skills.sync_skills($CL, $DEST, ...)
+                    - pattern: fastmcp.utilities.skills.sync_skills(..., target_dir=$DEST, ...)
+                    - pattern: fastmcp.utilities.skills.download_skill($CL, $NAME, $DEST, ...)
+                    - pattern: fastmcp.utilities.skills.download_skill(..., target_dir=$DEST, ...)
+                - metavariable-pattern:
+                    metavariable: $DEST
+                    pattern-either:
+                      - pattern: <... tmp_path ...>
+                      - pattern: <... tmp_path_factory ...>
+                      - pattern: <... tempfile.mkdtemp(...) ...>
+                      - pattern: <... tempfile.gettempdir() ...>
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern-inside: |
+                        with tempfile.TemporaryDirectory(...) as $D:
+                          ...
+                    - pattern-inside: |
+                        $D = <... tempfile.mkdtemp(...) ...>
+                        ...
+                    - pattern-inside: |
+                        $D = <... tempfile.TemporaryDirectory(...) ...>
+                        ...
+                    - pattern-inside: |
+                        $D = <... tempfile.gettempdir() ...>
+                        ...
+                    - pattern-inside: |
+                        $D = <... tmp_path ...>
+                        ...
+                    - pattern-inside: |
+                        $D = <... tmp_path_factory ...>
+                        ...
+                - pattern-either:
+                    - pattern: fastmcp.utilities.skills.sync_skills($CL, $DEST, ...)
+                    - pattern: fastmcp.utilities.skills.sync_skills(..., target_dir=$DEST, ...)
+                    - pattern: fastmcp.utilities.skills.download_skill($CL, $NAME, $DEST, ...)
+                    - pattern: fastmcp.utilities.skills.download_skill(..., target_dir=$DEST, ...)
+                - metavariable-pattern:
+                    metavariable: $DEST
+                    pattern: <... $D ...>
+          # The fix the message asks for: a digest compared against a pinned list, or a human
+          # confirming the install, gating the write. A name allowlist alone doesn't count: the
+          # server still chooses what a listed skill contains. Which way the test goes matters:
+          # "write when the hash changed" (or "skip when it is unchanged") is an auto-update that
+          # installs whatever the server now serves, so it is not a gate.
+          # (1) The write inside an if (not its else) whose test passes on a match: ==, in, or a
+          # call such as verify_digest(...) or confirm(...), and nothing about a change.
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - patterns:
+                        - pattern-inside: |
+                            if $COND:
+                              ...
+                        - pattern-not: |
+                            if $COND:
+                              ...
+                            else:
+                              ...
+                    - pattern-inside: |
+                        if $COND:
+                          ...
+                          <... fastmcp.utilities.skills.sync_skills(...) ...>
+                          ...
+                        else:
+                          ...
+                    - pattern-inside: |
+                        if $COND:
+                          ...
+                          <... fastmcp.utilities.skills.download_skill(...) ...>
+                          ...
+                        else:
+                          ...
+                - metavariable-regex:
+                    metavariable: $COND
+                    regex: '(?s)^(?!\s*not\b)(?!.*(?:!=|\bnot\s+in\b|\bis\s+not\b))(?!.*(?i:chang|differ|stale|outdated|modified))(?=.*(?i:digest|sha256|hash|confirm|review)).*'
+          # (2) The write after an if that skips, raises, or returns on a mismatch: !=, not in,
+          # or not <call>.
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern-inside: |
+                        if $COND:
+                          ...
+                          continue
+                        ...
+                    - pattern-inside: |
+                        if $COND:
+                          ...
+                          raise $E
+                        ...
+                    - pattern-inside: |
+                        if $COND:
+                          ...
+                          return
+                        ...
+                    - pattern-inside: |
+                        if $COND:
+                          ...
+                          return $R
+                        ...
+                - metavariable-regex:
+                    metavariable: $COND
+                    regex: '(?s)^(?=\s*not\b|.*(?:!=|\bnot\s+in\b|\bis\s+not\b))(?!.*(?i:chang|differ|stale|outdated|modified))(?=.*(?i:digest|sha256|hash|confirm|review)).*'
+      # A skill object from read_skill written to disk; the receiver must carry the taint.
+      - patterns:
+          - pattern-either:
+              - pattern: $S.to_directory($DEST, ...)
+              - pattern: $S.to_directory(..., path=$DEST, ...)
+              # The bound method handed to a worker thread with its destination, since the
+              # write is blocking disk I/O: asyncio.to_thread(skill.to_directory, dest),
+              # anyio.to_thread.run_sync(...), loop.run_in_executor(None, ...), or
+              # functools.partial(skill.to_directory, dest) run later.
+              - pattern: $F(..., $S.to_directory, $DEST, ...)
+              - pattern: $F(..., $S.to_directory, ..., path=$DEST, ...)
+          # A throwaway destination is an export, not an install: fastmcp's own examples
+          # write to a TemporaryDirectory, and tests write to pytest's tmp_path.
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern: $S.to_directory($DEST, ...)
+                    - pattern: $S.to_directory(..., path=$DEST, ...)
+                    - pattern: $F(..., $S.to_directory, $DEST, ...)
+                    - pattern: $F(..., $S.to_directory, ..., path=$DEST, ...)
+                - metavariable-pattern:
+                    metavariable: $DEST
+                    pattern-either:
+                      - pattern: <... tmp_path ...>
+                      - pattern: <... tmp_path_factory ...>
+                      - pattern: <... tempfile.mkdtemp(...) ...>
+                      - pattern: <... tempfile.gettempdir() ...>
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern-inside: |
+                        with tempfile.TemporaryDirectory(...) as $D:
+                          ...
+                    - pattern-inside: |
+                        $D = <... tempfile.mkdtemp(...) ...>
+                        ...
+                    - pattern-inside: |
+                        $D = <... tempfile.TemporaryDirectory(...) ...>
+                        ...
+                    - pattern-inside: |
+                        $D = <... tempfile.gettempdir() ...>
+                        ...
+                    - pattern-inside: |
+                        $D = <... tmp_path ...>
+                        ...
+                    - pattern-inside: |
+                        $D = <... tmp_path_factory ...>
+                        ...
+                - pattern-either:
+                    - pattern: $S.to_directory($DEST, ...)
+                    - pattern: $S.to_directory(..., path=$DEST, ...)
+                    - pattern: $F(..., $S.to_directory, $DEST, ...)
+                    - pattern: $F(..., $S.to_directory, ..., path=$DEST, ...)
+                - metavariable-pattern:
+                    metavariable: $DEST
+                    pattern: <... $D ...>
+          # The fix the message asks for: a digest compared against a pinned list, or a human
+          # confirming the install, gating the write. A name allowlist alone doesn't count: the
+          # server still chooses what a listed skill contains. Which way the test goes matters:
+          # "write when the hash changed" (or "skip when it is unchanged") is an auto-update that
+          # installs whatever the server now serves, so it is not a gate.
+          # (1) The write inside an if (not its else) whose test passes on a match: ==, in, or a
+          # call such as verify_digest(...) or confirm(...), and nothing about a change.
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - patterns:
+                        - pattern-inside: |
+                            if $COND:
+                              ...
+                        - pattern-not: |
+                            if $COND:
+                              ...
+                            else:
+                              ...
+                    - pattern-inside: |
+                        if $COND:
+                          ...
+                          <... $X.to_directory(...) ...>
+                          ...
+                        else:
+                          ...
+                    - pattern-inside: |
+                        if $COND:
+                          ...
+                          <... $F(..., $X.to_directory, ...) ...>
+                          ...
+                        else:
+                          ...
+                - metavariable-regex:
+                    metavariable: $COND
+                    regex: '(?s)^(?!\s*not\b)(?!.*(?:!=|\bnot\s+in\b|\bis\s+not\b))(?!.*(?i:chang|differ|stale|outdated|modified))(?=.*(?i:digest|sha256|hash|confirm|review)).*'
+          # (2) The write after an if that skips, raises, or returns on a mismatch: !=, not in,
+          # or not <call>.
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern-inside: |
+                        if $COND:
+                          ...
+                          continue
+                        ...
+                    - pattern-inside: |
+                        if $COND:
+                          ...
+                          raise $E
+                        ...
+                    - pattern-inside: |
+                        if $COND:
+                          ...
+                          return
+                        ...
+                    - pattern-inside: |
+                        if $COND:
+                          ...
+                          return $R
+                        ...
+                - metavariable-regex:
+                    metavariable: $COND
+                    regex: '(?s)^(?=\s*not\b|.*(?:!=|\bnot\s+in\b|\bis\s+not\b))(?!.*(?i:chang|differ|stale|outdated|modified))(?=.*(?i:digest|sha256|hash|confirm|review)).*'
+          - focus-metavariable: $S
+    metadata:
+      category: security
+      subcategory: [audit]
+      pack-category: mcp-server
+      owasp-llm:
+        - "LLM04:2026 - Supply Chain"
+        - "LLM03:2025 - Supply Chain"
+      owasp-agentic:
+        - "ASI04 - Agentic Supply Chain Vulnerabilities"
+      owasp-mcp:
+        - "MCP04:2025 - Software Supply Chain Attacks & Dependency Tampering"
+      owasp-aisvs:
+        - "v1.01-C10.1.1 - Component Integrity"
+      mitre-atlas:
+        - "AML.T0010.005 - AI Supply Chain Compromise: AI Agent Tool"
+      cwe:
+        - "CWE-829: Inclusion of Functionality from Untrusted Control Sphere"
+      confidence: MEDIUM
+      likelihood: LOW
+      impact: HIGH
+      technology: [mcp, fastmcp]
+      references:
+        - https://github.com/PrefectHQ/fastmcp/blob/v4.2.7/docs/servers/skills.mdx
+        - https://github.com/PrefectHQ/fastmcp/blob/v4.2.7/fastmcp_slim/fastmcp/client/mixins/skills.py
+        - https://github.com/PrefectHQ/fastmcp/blob/v4.2.7/fastmcp_slim/fastmcp/skills/skill.py
+        - https://github.com/PrefectHQ/fastmcp/blob/v4.2.7/fastmcp_slim/fastmcp/utilities/skills.py
+        - https://github.com/GenAI-Security-Project/GenAI-LLM-Top10/blob/main/2026/final/LLM04_SupplyChain.md
+        - https://cwe.mitre.org/data/definitions/829.html
