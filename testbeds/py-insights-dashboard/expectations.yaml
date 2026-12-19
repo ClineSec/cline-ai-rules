@@ -512,3 +512,11 @@ findings:
       Microsoft Agent Framework LocalShellTool with approval_mode set to "never_require"
       through the module's NO_REVIEW constant and acknowledge_unsafe=True. The log shell,
       which keeps the default approval and only adds a ShellPolicy allowlist, stays quiet.
+  - rule: agent-shell-tool-on-host
+    file: insights/report_agents.py
+    line_contains: "Shell(REPORT_STAGING_DIR, working_dir=REPORT_STAGING_DIR, default_timeout=10)"
+    note: >-
+      The report export agent adds a Shell with a local report staging directory and no
+      approval gate. The legacy positional directory is ignored and the default denylist is active.
+      The interactive export agent requires command approval, and the review agent uses an
+      isolated workspace.

@@ -10994,19 +10994,21 @@ rules:
     LangChain ShellToolMiddleware with no execution_policy or HostExecutionPolicy, deepagents LocalShellBackend,
     AG2 SandboxShellTool on the default or a LocalEnvironment without a narrow allowed= or readonly=True,
     AG2 SandboxCodeTool on a LocalEnvironment, or Microsoft Agent Framework LocalShellTool with approval_mode
-    "never_require". Every command or script the model writes then runs as a host process with the app''s
-    user, files, network, and usually a copy of its environment variables, API keys included, so a prompt
+    "never_require", or Pydantic AI Harness Shell with a local working_dir and no visible approval gate
+    or narrow command allowlist. Commands and scripts the model can invoke run as host processes with
+    the app''s user, files, network, and potentially environment variables, API keys included, so a prompt
     injection in anything the agent reads becomes code execution on the host. Run the tool in an isolated
     backend instead: ADK ContainerCodeExecutor, GkeCodeExecutor, or a container environment, LangChain
     DockerExecutionPolicy or CodexSandboxExecutionPolicy, a deepagents sandbox backend (BaseSandbox, LangSmithSandbox)
     or StateBackend, AG2 DockerEnvironment, DaytonaEnvironment, or E2BEnvironment, Microsoft Agent Framework
-    DockerShellTool. Where a host shell is intended (a local coding CLI), require approval for every command:
-    a HumanInTheLoopMiddleware or interrupt_on entry for the shell tool ("shell", or its tool_name; "execute"
-    in deepagents), AG2 ApprovalRequired tool middleware, or LocalShellTool''s default "always_require".
-    AG2''s allowed= and readonly=True are left quiet, unless allowed= lists a shell or interpreter on
-    its own ("bash", "python3"), which runs anything; they restrict the tool only on ag2 1.1.1 and later
-    (GHSA-2h4w-29cv-2cmv), which this rule cannot check. Approval configured in another function or file
-    is not seen.'
+    DockerShellTool, or Pydantic AI Harness Shell without working_dir paired with DockerContainer. Where
+    a host shell is intended (a local coding CLI), require approval for every command: a HumanInTheLoopMiddleware
+    or interrupt_on entry for the shell tool ("shell", or its tool_name; "execute" in deepagents), AG2
+    ApprovalRequired tool middleware, or LocalShellTool''s default "always_require", or Pydantic AI Harness
+    Permissions in read-only mode. AG2''s allowed= and readonly=True are left quiet, unless allowed= lists
+    a shell or interpreter on its own ("bash", "python3"), which runs anything; they restrict the tool
+    only on ag2 1.1.1 and later (GHSA-2h4w-29cv-2cmv), which this rule cannot check. Approval configured
+    in another function or file is not seen.'
   patterns:
   - pattern-either:
     - pattern: google.adk.tools.environment.EnvironmentToolset(..., environment=google.adk.environment.LocalEnvironment(...),
@@ -11216,21 +11218,21 @@ rules:
           - pattern-not-inside:
               patterns:
               - pattern-either:
-                - pattern: '$M = $S(...)
+                - pattern: '$M = $MODULE.ShellToolMiddleware(...)
 
                     ...
 
                     [..., $M, ..., $H(..., interrupt_on={..., "shell": $V, ...}, ...), ...]
 
                     '
-                - pattern: '$M = $S(...)
+                - pattern: '$M = $MODULE.ShellToolMiddleware(...)
 
                     ...
 
                     [..., $H(..., interrupt_on={..., "shell": $V, ...}, ...), ..., $M, ...]
 
                     '
-                - pattern: '$M = $S(...)
+                - pattern: '$M = $MODULE.ShellToolMiddleware(...)
 
                     ...
 
@@ -11241,7 +11243,7 @@ rules:
                     [..., $M, ..., $R, ...]
 
                     '
-                - pattern: '$M = $S(...)
+                - pattern: '$M = $MODULE.ShellToolMiddleware(...)
 
                     ...
 
@@ -11252,21 +11254,21 @@ rules:
                     [..., $R, ..., $M, ...]
 
                     '
-                - pattern: '$M = $S(...)
+                - pattern: '$M = $MODULE.ShellToolMiddleware(...)
 
                     ...
 
                     [..., $M, ..., $H({..., "shell": $V, ...}, ...), ...]
 
                     '
-                - pattern: '$M = $S(...)
+                - pattern: '$M = $MODULE.ShellToolMiddleware(...)
 
                     ...
 
                     [..., $H({..., "shell": $V, ...}, ...), ..., $M, ...]
 
                     '
-                - pattern: '$M = $S(...)
+                - pattern: '$M = $MODULE.ShellToolMiddleware(...)
 
                     ...
 
@@ -11277,7 +11279,7 @@ rules:
                     [..., $M, ..., $R, ...]
 
                     '
-                - pattern: '$M = $S(...)
+                - pattern: '$M = $MODULE.ShellToolMiddleware(...)
 
                     ...
 
@@ -11289,10 +11291,10 @@ rules:
 
                     '
               - metavariable-pattern:
-                  metavariable: $S
+                  metavariable: $MODULE
                   pattern-either:
-                  - pattern: langchain.agents.middleware.ShellToolMiddleware
-                  - pattern: langchain.agents.middleware.shell_tool.ShellToolMiddleware
+                  - pattern: langchain.agents.middleware
+                  - pattern: langchain.agents.middleware.shell_tool
               - metavariable-pattern:
                   metavariable: $H
                   pattern-either:
@@ -11321,48 +11323,53 @@ rules:
       - pattern-not-inside:
           patterns:
           - pattern-either:
-            - pattern: '$B = $LSB(...)
+            - pattern: '$B = $MODULE.LocalShellBackend(...)
 
                 ...
 
                 $CDA(..., backend=$B, ..., interrupt_on={..., "execute": $V, ...}, ...)
 
                 '
-            - pattern: '$B = $LSB(...)
+            - pattern: '$B = $MODULE.LocalShellBackend(...)
 
                 ...
 
                 $CDA(..., interrupt_on={..., "execute": $V, ...}, ..., backend=$B, ...)
 
                 '
-            - pattern: '$B = $LSB(...)
+            - pattern: '$B = $MODULE.LocalShellBackend(...)
 
                 ...
 
                 $X = $CDA(..., backend=$B, ..., interrupt_on={..., "execute": $V, ...}, ...)
 
                 '
-            - pattern: '$B = $LSB(...)
+            - pattern: '$B = $MODULE.LocalShellBackend(...)
 
                 ...
 
                 $X = $CDA(..., interrupt_on={..., "execute": $V, ...}, ..., backend=$B, ...)
 
                 '
-            - pattern: '$B = $LSB(...)
+            - pattern: '$B = $MODULE.LocalShellBackend(...)
 
                 ...
 
                 return $CDA(..., backend=$B, ..., interrupt_on={..., "execute": $V, ...}, ...)
 
                 '
-            - pattern: '$B = $LSB(...)
+            - pattern: '$B = $MODULE.LocalShellBackend(...)
 
                 ...
 
                 return $CDA(..., interrupt_on={..., "execute": $V, ...}, ..., backend=$B, ...)
 
                 '
+          - metavariable-pattern:
+              metavariable: $MODULE
+              pattern-either:
+              - pattern: deepagents.backends
+              - pattern: deepagents.backends.local_shell
           - metavariable-pattern:
               metavariable: $CDA
               pattern-either:
@@ -11473,6 +11480,66 @@ rules:
         - pattern: agent_framework_tools.shell.LocalShellTool(..., approval_mode="never_require", ...)
       - pattern: $LST(..., acknowledge_unsafe=$ACK, ...)
       - pattern-not: $LST(..., acknowledge_unsafe=False, ...)
+    - patterns:
+      - pattern-regex: "(?xms)\\A\n(?:\n    ^[\\t ]*from[\\t ]+pydantic_ai_harness(?:\\.shell)?[\\t ]+import[\\\
+          t ]+Shell[\\t ]*(?:\\#[^\\r\\n]*)?\\r?$\n  | \\bShell\\s*\\(\\s*(?:working_dir\\s*=\\s*None\\\
+          s*,?\\s*)?\\)\n  | [^S\\r\\n]++\n  | (?!\\bShell\\b)S\n  | [\\r\\n]++\n)*+\n\\bShell\\b.*\\z"
+      - pattern-either:
+        - pattern: pydantic_ai.Agent(..., capabilities=[..., $SHELL, ...], ...)
+        - pattern: pydantic_ai.Agent(..., capabilities=(..., $SHELL, ...), ...)
+      - metavariable-pattern:
+          metavariable: $SHELL
+          patterns:
+          - pattern-either:
+            - pattern: pydantic_ai_harness.Shell(..., working_dir=$DIR, ...)
+            - pattern: pydantic_ai_harness.shell.Shell(..., working_dir=$DIR, ...)
+          - pattern-not: $F(..., working_dir=None, ...)
+          - pattern-either:
+            - patterns:
+              - pattern: $F(...)
+              - pattern-not: $F(..., allowed_commands=$ALLOW, ...)
+              - pattern-not: $F($LEGACY_CWD, $POSITIONAL_ALLOWLIST, ...)
+              - pattern-not: $F(..., *$ARGS, ...)
+              - pattern-not: $F(..., **$KWARGS, ...)
+            - pattern: $F(..., allowed_commands=[], ...)
+            - pattern: $F(..., allowed_commands=(), ...)
+            - pattern: $F($LEGACY_CWD, [], ...)
+            - pattern: $F($LEGACY_CWD, (), ...)
+            - patterns:
+              - pattern-either:
+                - pattern: $F(..., allowed_commands=[..., $CMD, ...], ...)
+                - pattern: $F(..., allowed_commands=(..., $CMD, ...), ...)
+              - metavariable-regex:
+                  metavariable: $CMD
+                  regex: ^["'](?:(?:ba|da|k|z)?sh|python[\d.]*|git|uv|make)["']$
+      - pattern-not-inside:
+          patterns:
+          - pattern-either:
+            - pattern: pydantic_ai.Agent(..., capabilities=[..., $GATE("read-only", ...), ...], ...)
+            - pattern: pydantic_ai.Agent(..., capabilities=[..., $GATE(mode="read-only", ...), ...], ...)
+            - pattern: pydantic_ai.Agent(..., capabilities=(..., $GATE("read-only", ...), ...), ...)
+            - pattern: pydantic_ai.Agent(..., capabilities=(..., $GATE(mode="read-only", ...), ...), ...)
+          - metavariable-pattern:
+              metavariable: $GATE
+              pattern-either:
+              - pattern: pydantic_ai_harness.Permissions
+              - pattern: pydantic_ai_harness.permissions.Permissions
+          - pattern-not:
+              patterns:
+              - pattern-either:
+                - pattern: pydantic_ai.Agent(..., capabilities=[..., $GATE(..., rules=$RULES, ...), ...],
+                    ...)
+                - pattern: pydantic_ai.Agent(..., capabilities=(..., $GATE(..., rules=$RULES, ...), ...),
+                    ...)
+              - metavariable-pattern:
+                  metavariable: $RULES
+                  patterns:
+                  - pattern: $SEQUENCE
+                  - pattern-not: '[]'
+                  - pattern-not: ()
+          - pattern-not: pydantic_ai.Agent(..., capabilities=[..., $GATE(..., **$KWARGS, ...), ...], ...)
+          - pattern-not: pydantic_ai.Agent(..., capabilities=(..., $GATE(..., **$KWARGS, ...), ...), ...)
+      - focus-metavariable: $SHELL
   - pattern-not-inside:
       patterns:
       - pattern-either:
@@ -11512,6 +11579,7 @@ rules:
     - deepagents
     - ag2
     - microsoft-agent-framework
+    - pydantic-ai-harness
     references:
     - https://github.com/google/adk-python/blob/v2.16.0/src/google/adk/environment/_local_environment.py
     - https://github.com/google/adk-python/blob/v2.16.0/src/google/adk/tools/environment/_environment_toolset.py
@@ -11523,6 +11591,11 @@ rules:
     - https://github.com/ag2ai/ag2/blob/v1.4.0/ag2/tools/code/tool.py
     - https://github.com/ag2ai/ag2/security/advisories/GHSA-2h4w-29cv-2cmv
     - https://github.com/microsoft/agent-framework/blob/python-1.26.0/python/packages/tools/agent_framework_tools/shell/_tool.py
+    - https://github.com/pydantic/pydantic-ai/releases/tag/v2.81.0
+    - https://github.com/pydantic/pydantic-ai/blob/v2.81.0/docs/harness/shell.md
+    - https://github.com/pydantic/pydantic-ai/blob/v2.81.0/docs/harness/permissions.md
+    - https://github.com/pydantic/pydantic-ai/blob/v2.81.0/pydantic_ai_slim/pydantic_ai/agent/__init__.py#L990-L1009
+    - https://github.com/pydantic/pydantic-ai/blob/v2.81.0/src/pydantic_ai_harness/pydantic_ai_harness/shell/_capability.py
     - https://github.com/GenAI-Security-Project/GenAI-LLM-Top10/blob/main/2026/final/LLM03_ExcessiveAgency.md
     owasp:
     - LLM03:2026 - Excessive Agency
