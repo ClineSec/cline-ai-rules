@@ -1,5 +1,6 @@
 # A web page can't attach a bearer token through DNS rebinding, so authenticated servers
 # don't need the Host check to be safe from it.
+import fastmcp
 from fastmcp import FastMCP
 from fastmcp.server.auth.providers.jwt import JWTVerifier
 from mcp.server.auth.middleware.bearer_auth import BearerAuthBackend, RequireAuthMiddleware
@@ -16,6 +17,10 @@ docs = FastMCP(
 )
 # ok: mcp-http-transport-without-host-validation
 docs.run(transport="http")
+
+fastmcp.settings.http_host_origin_protection = False
+# ok: mcp-http-transport-without-host-validation
+docs.run(transport="http", host="localhost")
 
 low = Server("notes-low")
 # ok: mcp-http-transport-without-host-validation

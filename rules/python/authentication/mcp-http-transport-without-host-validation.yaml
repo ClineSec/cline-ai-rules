@@ -8,6 +8,8 @@ rules:
     # (settings.http_host_origin_protection defaults to False, and False removes both
     # fastmcp's Host/Origin guard and the SDK's; run(), run_http_async() and http_app() take
     # host_origin_protection=True | "auto"). CVE-2025-66416 (GHSA-9h52-p55h-vw2f).
+    # FastMCP 4.2.9 and 3.4.14 protect loopback runs by default. An explicit call argument
+    # wins over any configured setting, including a literal global False.
     # FASTMCP_HTTP_HOST_ORIGIN_PROTECTION in the environment can't be seen here. Servers bound
     # to every interface are reported by mcp-server-exposed-without-auth, including a fastmcp
     # server whose FASTMCP_HOST is set to one in this file before fastmcp is imported.
@@ -41,7 +43,7 @@ rules:
           - patterns:
               - pattern: mcp.server.transport_security.TransportSecuritySettings(..., enable_dns_rebinding_protection=False, ...)
               - pattern-not-inside: $K(..., host="=~/^(0\.0\.0\.0|::|\[::\])$/", ...)
-          # Standalone fastmcp served over HTTP without host_origin_protection.
+          # Standalone fastmcp served over HTTP without Host and Origin protection.
           - patterns:
               - pattern-inside: |
                   $S = $FCLS(...)
@@ -58,9 +60,6 @@ rules:
               - pattern-not-inside: |
                   $S.auth = $A
                   ...
-              - pattern-not-inside: |
-                  fastmcp.settings.http_host_origin_protection = $V
-                  ...
               - pattern-either:
                   - pattern: $S.run("=~/^(http|sse|streamable-http)$/", ...)
                   - pattern: $S.run(..., transport="=~/^(http|sse|streamable-http)$/", ...)
@@ -68,12 +67,49 @@ rules:
                   - pattern: $S.run_async(..., transport="=~/^(http|sse|streamable-http)$/", ...)
                   - pattern: $S.run_http_async(...)
                   - pattern: $S.http_app(...)
-              # Protection asked for (any value but False).
               - pattern-either:
+                  # A per-call False overrides the global setting on server launches.
                   - patterns:
-                      - pattern: $S.$M(...)
-                      - pattern-not: $S.$M(..., host_origin_protection=$HOP, ...)
-                  - pattern: $S.$M(..., host_origin_protection=False, ...)
+                      - pattern: $S.$M(..., host_origin_protection=False, ...)
+                      - pattern-not: $S.http_app(...)
+                  # Retain the setting exclusion for omitted options and app factories.
+                  - patterns:
+                      - pattern-either:
+                          - pattern: $S.http_app(..., host_origin_protection=False, ...)
+                          - patterns:
+                              - pattern: $S.$M(...)
+                              - pattern-not: $S.$M(..., host_origin_protection=$HOP, ...)
+                      - pattern-not-inside: |
+                          fastmcp.settings.http_host_origin_protection = $V
+                          ...
+                  # The last straight-line setting before the run wins when the call
+                  # leaves protection unset. Compare the whole assignment-to-call span
+                  # before focusing on the call, so an earlier opt-out can be superseded.
+                  - patterns:
+                      - pattern-not: $S.$M(..., **$KWARGS, ...)
+                      - pattern-either:
+                          - pattern: $S.$M(..., host_origin_protection=None, ...)
+                          - patterns:
+                              - pattern: $S.$M(...)
+                              - pattern-not: $S.$M(..., host_origin_protection=$HOP, ...)
+                      - patterns:
+                          - pattern: |
+                              fastmcp.settings.http_host_origin_protection = $SETTING
+                              ...
+                              $CALL
+                          - pattern-not: |
+                              fastmcp.settings.http_host_origin_protection = $SETTING
+                              ...
+                              fastmcp.settings.http_host_origin_protection = $V
+                              ...
+                              $CALL
+                          - metavariable-regex:
+                              metavariable: $SETTING
+                              regex: '^False$'
+                          - metavariable-regex:
+                              metavariable: $CALL
+                              regex: '^(?:await\s+)?[\w.]+\.(?:run|run_async|run_http_async)\s*\('
+                          - focus-metavariable: $CALL
               # Only a loopback or default host: an all-interfaces one is reported by
               # mcp-server-exposed-without-auth, and any other host is left alone.
               - pattern-either:
@@ -159,6 +195,8 @@ rules:
         - https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/src/mcp/server/streamable_http_manager.py
         - https://github.com/PrefectHQ/fastmcp/blob/v4.1.3/fastmcp_slim/fastmcp/server/http.py
         - https://github.com/PrefectHQ/fastmcp/blob/v4.1.3/fastmcp_slim/fastmcp/settings.py
+        - https://github.com/PrefectHQ/fastmcp/security/advisories/GHSA-8wrm-97hg-3347
+        - https://github.com/PrefectHQ/fastmcp/blob/v4.2.9/fastmcp_slim/fastmcp/server/mixins/transport.py#L51-L62
         - https://github.com/modelcontextprotocol/python-sdk/security/advisories/GHSA-9h52-p55h-vw2f
         - https://github.com/OWASP/www-project-mcp-top-10/blob/165fe0f78ef104459237b4a8e0f6e78db9b02391/2025/MCP07-2025%E2%80%93Insufficient-Authentication%26Authorization.md
         - https://cwe.mitre.org/data/definitions/346.html
