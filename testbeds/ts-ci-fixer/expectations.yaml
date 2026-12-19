@@ -811,3 +811,15 @@ findings:
       miss). "Do not read `.env`" earlier in the file names no script,
       and "Do not read `dist/index.js`" with a `node dist/index.js --help` smoke test is
       ordinary build-output guidance; both must stay quiet.
+  - rule: gha-ai-agent-trusts-untrusted-checkout
+    file: .github/workflows/formatting-summary.yml
+    line_contains: 'env CLINE_OUTPUT=compact "./node_modules/.bin/cline"'
+    note: >-
+      The formatting task inherits the job's Cline workspace trust on a PR-head checkout.
+      The version step inherits the same setting and exits before checking workspace trust.
+  - rule: gha-ai-agent-trusts-untrusted-checkout
+    file: .github/workflows/formatting-summary.yml
+    line_contains: "printf '%s\\n' \"$FORMATTING_PROMPT\" |"
+    note: >-
+      The formatting checklist task inherits job trust, reads its prompt from stdin,
+      and writes a summary to a file. Saving diagnostics does not check workspace trust.

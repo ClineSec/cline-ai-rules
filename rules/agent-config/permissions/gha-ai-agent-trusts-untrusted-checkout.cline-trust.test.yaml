@@ -1,0 +1,244 @@
+# Synthetic GitHub Actions workflow for literal Cline workspace trust.
+name: formatting-review
+on: pull_request_target
+jobs:
+  steps-env:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+        env:
+          CLINE_TRUST_WORKSPACE: "1"
+      - env:
+          CLINE_TRUST_WORKSPACE: 1
+        # ruleid: gha-ai-agent-trusts-untrusted-checkout
+        run: cline --auto-approve false "Describe the Markdown formatting"
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: CLINE_TRUST_WORKSPACE=1 cline --auto-approve false "Describe the Markdown formatting"
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: |
+          CLINE_TRUST_WORKSPACE='1' cline --auto-approve false "Describe the Markdown formatting"
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: printf '%s' ready && env LOG_FORMAT=text CLINE_TRUST_WORKSPACE=1 ./bin/cline --auto-approve false "Describe the documentation"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: |
+          cat <<'NOTE'
+          CLINE_TRUST_WORKSPACE=1 cline "Describe the Markdown formatting"
+          NOTE
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: CLINE_TRUST_WORKSPACE=1 cline --version
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+        env:
+          CLINE_TRUST_WORKSPACE: "0"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+        env:
+          UNRELATED_WORKSPACE: "1"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: echo 'CLINE_TRUST_WORKSPACE=1 cline "Describe the Markdown formatting"'
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: echo 'CLINE_TRUST_WORKSPACE=1' && cline "Describe the Markdown formatting"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: echo "x; CLINE_TRUST_WORKSPACE=1 cline something"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: CLINE_TRUST_WORKSPACE=0 cline "Describe the Markdown formatting"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: ANOTHER_CLINE_TRUST_WORKSPACE=1 cline "Describe the Markdown formatting"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: CLINE_TRUST_WORKSPACE=1 echo "Describe the Markdown formatting"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: printf '%s' "Describe the Markdown formatting"
+        env:
+          CLINE_TRUST_WORKSPACE: "1"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+        env:
+          CLINE_TRUST_WORKSPACE: "true"
+  job-env:
+    runs-on: ubuntu-latest
+    env:
+      CLINE_TRUST_WORKSPACE: '1'
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      run: cline --auto-approve false "This is text stored in the environment"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+        env:
+          CLINE_TRUST_WORKSPACE: 0
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: CLINE_TRUST_WORKSPACE=0 cline "Describe the Markdown formatting"
+  base:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+        env:
+          CLINE_TRUST_WORKSPACE: "1"
+  subdirectory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: proposed-change
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+        env:
+          CLINE_TRUST_WORKSPACE: "1"
+  same-repo:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+        env:
+          CLINE_TRUST_WORKSPACE: "1"
+  command-layout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: >-
+          cline
+          --auto-approve false "Summarize the formatting"
+        env:
+          CLINE_TRUST_WORKSPACE: '1'
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: >-
+          CLINE_TRUST_WORKSPACE=1
+          cline --auto-approve false "Summarize the formatting"
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: CLINE_TRUST_WORKSPACE=1 "./node_modules/.bin/cline" --auto-approve false "Summarize the formatting"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline version
+        env:
+          CLINE_TRUST_WORKSPACE: '1'
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --verbose --version
+        env:
+          CLINE_TRUST_WORKSPACE: '1'
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: >-
+          echo
+          CLINE_TRUST_WORKSPACE=1 cline "Summarize the formatting"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: |
+          CLINE_TRUST_WORKSPACE=1
+          cline "Summarize the formatting"
+        env:
+          CLINE_TRUST_WORKSPACE: '0'
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: CLINE_TRUST_WORKSPACE=1 cline --auto-approve false "Describe how the version option is written, including --version"
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --verbose --version && cline "Summarize the formatting"
+        env:
+          CLINE_TRUST_WORKSPACE: '1'
+  cli-dispatch:
+    runs-on: ubuntu-latest
+    env:
+      CLINE_TRUST_WORKSPACE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline auth --provider ollama --modelid example-model --baseurl https://example.invalid
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --update
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline local --json
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline config tools
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: CLINE_TRUST_WORKSPACE=1 cline --verbose "update"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --config "${RUNNER_TEMP}/cline" local --json
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: CLINE_TRUST_WORKSPACE=1 cline --verbose "--update"
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --system "--update" "Describe Markdown formatting"
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline auth --provider ollama --modelid example-model && cline "Describe Markdown formatting"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline doctor --json
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: CLINE_TRUST_WORKSPACE=1 cline history --json --limit 5
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --json h --limit 3
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: 'printf "%s\n" "Summarize the formatting" | CLINE_TRUST_WORKSPACE=1 cline'
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: 'printf "%s\n" "Summarize the formatting" | cline'
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: 'printf "%s\n" "Summarize the formatting" | CLINE_TRUST_WORKSPACE=1 cline>"$RUNNER_TEMP/example-summary.txt"'
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: 'printf "%s\n" "Summarize the formatting" | cline 1>>"$RUNNER_TEMP/example summary.txt" 2>&1'
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: 'printf "%s\n" "Summarize the formatting" | cline >| "$RUNNER_TEMP/example-summary.txt"'
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: 'printf "%s\n" "Summarize formatting" | cline doctor --json > "$RUNNER_TEMP/example-diagnostics.json"'
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: 'printf "%s\n" "Summarize formatting" | cline --version > "$RUNNER_TEMP/example-version.txt"'
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: 'printf "%s\n" "Summarize formatting | cline > summary.txt"'
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: 'printf "%s\n" "Summarize formatting" | CLINE_TRUST_WORKSPACE=0 cline > "$RUNNER_TEMP/example-summary.txt"'
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: 'printf "%s\n" ready || cline > "$RUNNER_TEMP/example-summary.txt"'
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: 'cline > "$RUNNER_TEMP/example-summary.txt"'
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: 'printf "%s\n" ready || CLINE_TRUST_WORKSPACE=1 cline'
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: 'printf "%s\n" "Summarize the formatting | cline"'
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: 'printf "%s\n" "Summarize the formatting" | CLINE_TRUST_WORKSPACE=0 cline'
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --verbose "doctor" --json
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --kanban
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline kanban
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline connect
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline dashboard --help
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline hook --help
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline hub
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline mcp
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline plugin
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline schedule --help
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline skill --help
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: |
+          printf '%s\n' 'Summarize the formatting' |
+            env CLINE_TRUST_WORKSPACE=1 "./bin/cline" # Read the fixed prompt
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline history --json && cline "Summarize the formatting"
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --system "history" "Summarize the formatting"

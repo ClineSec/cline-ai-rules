@@ -25867,12 +25867,13 @@ rules:
   message: This job checks out code from a pull request (or the branch behind a workflow_run) on a trigger
     that runs with the base repository's secrets and token, and then tells an agent CLI to trust that
     workspace (for example Gemini CLI's --skip-trust, Codex's --trust or --dangerously-bypass-hook-trust,
-    Copilot CLI's --trust-folder). A trusted workspace loads the checkout's own agent settings, hooks,
-    MCP servers, and .env files (for Codex, the checkout's .codex/ config and MCP commands; for `claude
-    ultrareview`, the programs its git configuration and Claude Code project settings name), so whoever
-    opened the pull request can run commands in the job before any prompt is read, and take its secrets.
-    Run the agent on a base-branch checkout (check the PR out into a subdirectory and point the agent
-    at it as data), drop the trust switch, or move the job to a pull_request trigger with no secrets.
+    Copilot CLI's --trust-folder, or Cline CLI's CLINE_TRUST_WORKSPACE=1). A trusted workspace loads the
+    checkout's own agent settings, hooks, MCP servers, and .env files (for Codex, the checkout's .codex/
+    config and MCP commands; for `claude ultrareview`, the programs its git configuration and Claude Code
+    project settings name; for Cline, the checkout's rules, skills, hooks, and plugins), so whoever opened
+    the pull request can run commands in the job before any prompt is read, and take its secrets. Run
+    the agent on a base-branch checkout (check the PR out into a subdirectory and point the agent at it
+    as data), drop the trust switch, or move the job to a pull_request trigger with no secrets.
   paths:
     include:
     - .github/workflows/*.yml
@@ -25962,6 +25963,97 @@ rules:
                 \      | cursor-agent (?&end) (?&g) (?<=\\s) (?: --trust | --approve-mcps )\n      | (?:\
                 \ claude | (?&runner) @anthropic-ai/claude-code (?&pkgv) ) (?&end) (?&g) (?<=\\s) --trust-workspace\
                 \ )\n    (?&end) )"
+        - patterns:
+          - pattern-inside: "steps:\n  ...\n  - run: $V\n    ...\n  ...\n"
+          - pattern-either:
+            - patterns:
+              - pattern: 'run: $V'
+              - metavariable-pattern:
+                  metavariable: $V
+                  language: regex
+                  pattern-regex: "(?x)\n(?(DEFINE)\n  (?<q> \" (?: [^\"\\\\] | \\\\. )*+ \" | ' [^']*+\
+                    \ ' )\n  (?<ws> (?: [ \\t] | \\\\\\r?\\n )++ )\n  # Skip quoted text and comments.\
+                    \ Stop at a here-document.\n  (?<cmd> (?: (?&q) | \\\\[\\s\\S] | \\# [^\\r\\n]*+ |\
+                    \ < (?! < ) | [^<\"'\\\\\\#;&|\\r\\n] )*+ )\n  (?<word> (?: (?&q) | \\\\[^\\r\\n]\
+                    \ | [^\\s\"'\\\\\\#;&|<>] )++ )\n  (?<end> (?= [\\s;&|<>] | \\z ) )\n  (?<assign>\
+                    \ (?! CLINE_TRUST_WORKSPACE= ) [A-Za-z_]\\w*+ =\n    (?: (?&word) )? (?&ws) )\n  (?<bin>\
+                    \ (?: (?: [\\w./-]* / )? cline\n    | \" (?: [\\w./-]* / )? cline \" | ' (?: [\\w./-]*\
+                    \ / )? cline ' ) )\n  # These literal maintenance commands exit before checking trust\
+                    \ in 3.0.77.\n  # Consume root option values as arguments, including values spelled\
+                    \ like flags.\n  (?<stop> (?: -- | \"--\" | '--' ) (?&end) )\n  (?<required> -[cPkmst]\
+                    \ | --(?:cwd|compaction|id|provider|key|model|system|retries|timeout|config|data-dir|hooks-dir|team-name)\
+                    \ )\n  (?<setting> (?: (?&required) | \" (?&required) \" | ' (?&required) ' ) (?&ws)\
+                    \ (?&word)\n    | --(?:auto-approve|autoapprove) (?&ws) (?: (?i:true|false) | \"(?i:true|false)\"\
+                    \ | '(?i:true|false)' ) (?&end)\n    | --(?:thinking|reasoning-effort) (?&ws) (?!\
+                    \ [\"']? - ) (?&word) )\n  (?<arg> (?> (?&setting) | (?&word) ) )\n  (?<option> (?!\
+                    \ (?&stop) ) (?= [\"']? - [^\\s\"';&|<>] ) (?&arg) )\n  (?<early> --(?:help|version|update|kanban)\
+                    \ | -[hV] )\n  (?<flag> (?: (?&early) | \" (?&early) \" | ' (?&early) ' ) (?&end)\
+                    \ )\n  (?<maintenance> auth | connect | dashboard | doctor | history | h | hook\n\
+                    \    | hub | kanban | local | mcp | plugin | schedule | skill | update | version |\
+                    \ help )\n  (?<subcommand> (?: (?&option) (?&ws) )*+ (?: (?&stop) (?&ws) )?\n    (?:\
+                    \ (?&maintenance) | \" (?&maintenance) \" | ' (?&maintenance) ' ) (?&end) )\n  (?<args>\
+                    \ (?! \\d++ [<>] | (?&subcommand) )\n    (?! (?: (?! (?&stop) ) (?&arg) (?&ws) )*?\
+                    \ (?&flag) )\n    (?&word) )\n  # These trailing output redirects leave the pipe connected\
+                    \ to stdin.\n  (?<output> (?: [12]? (?: >\\| | >>? ) | &>>? ) (?&ws)? (?&word)\n \
+                    \   | [12]? >& (?&ws)? (?: \\d++ | - ) (?&end) )\n  (?<stdin_task> (?&end) (?: (?&ws)?\
+                    \ (?&output) )*+\n    (?: (?&ws) (?= \\# ) | (?&ws)? (?= [;|\\r\\n] | &(?!>) | \\\
+                    z ) ) )\n)\n\\A (?: (?&cmd) (?: [;&|] | \\r?\\n ) )*?\n# A bare invocation needs an\
+                    \ input pipe, distinct from ||.\n(?<pipe> (?: (?<= \\| ) (?<! [|>] \\| ) (?! [|&]\
+                    \ ) | (?<= \\|& ) ) (?: (?&ws)? \\r?\\n )* )?\n(?&ws)? (?: env (?&ws) )? (?: (?&assign)\
+                    \ )*+\nCLINE_TRUST_WORKSPACE = (?: 1 | \"1\" | '1' ) (?&ws) (?: (?&assign) )*+\n(?&bin)\
+                    \ (?: (?&ws) (?&args)\n  | (?(pipe) (?&stdin_task) | (*FAIL) ) )"
+            - patterns:
+              - pattern: 'run: $V'
+              - metavariable-pattern:
+                  metavariable: $V
+                  language: regex
+                  pattern-regex: "(?x)\n(?(DEFINE)\n  (?<q> \" (?: [^\"\\\\] | \\\\. )*+ \" | ' [^']*+\
+                    \ ' )\n  (?<ws> (?: [ \\t] | \\\\\\r?\\n )++ )\n  # Skip quoted text and comments.\
+                    \ Stop at a here-document.\n  (?<cmd> (?: (?&q) | \\\\[\\s\\S] | \\# [^\\r\\n]*+ |\
+                    \ < (?! < ) | [^<\"'\\\\\\#;&|\\r\\n] )*+ )\n  (?<word> (?: (?&q) | \\\\[^\\r\\n]\
+                    \ | [^\\s\"'\\\\\\#;&|<>] )++ )\n  (?<end> (?= [\\s;&|<>] | \\z ) )\n  (?<assign>\
+                    \ (?! CLINE_TRUST_WORKSPACE= ) [A-Za-z_]\\w*+ =\n    (?: (?&word) )? (?&ws) )\n  (?<bin>\
+                    \ (?: (?: [\\w./-]* / )? cline\n    | \" (?: [\\w./-]* / )? cline \" | ' (?: [\\w./-]*\
+                    \ / )? cline ' ) )\n  # These literal maintenance commands exit before checking trust\
+                    \ in 3.0.77.\n  # Consume root option values as arguments, including values spelled\
+                    \ like flags.\n  (?<stop> (?: -- | \"--\" | '--' ) (?&end) )\n  (?<required> -[cPkmst]\
+                    \ | --(?:cwd|compaction|id|provider|key|model|system|retries|timeout|config|data-dir|hooks-dir|team-name)\
+                    \ )\n  (?<setting> (?: (?&required) | \" (?&required) \" | ' (?&required) ' ) (?&ws)\
+                    \ (?&word)\n    | --(?:auto-approve|autoapprove) (?&ws) (?: (?i:true|false) | \"(?i:true|false)\"\
+                    \ | '(?i:true|false)' ) (?&end)\n    | --(?:thinking|reasoning-effort) (?&ws) (?!\
+                    \ [\"']? - ) (?&word) )\n  (?<arg> (?> (?&setting) | (?&word) ) )\n  (?<option> (?!\
+                    \ (?&stop) ) (?= [\"']? - [^\\s\"';&|<>] ) (?&arg) )\n  (?<early> --(?:help|version|update|kanban)\
+                    \ | -[hV] )\n  (?<flag> (?: (?&early) | \" (?&early) \" | ' (?&early) ' ) (?&end)\
+                    \ )\n  (?<maintenance> auth | connect | dashboard | doctor | history | h | hook\n\
+                    \    | hub | kanban | local | mcp | plugin | schedule | skill | update | version |\
+                    \ help )\n  (?<subcommand> (?: (?&option) (?&ws) )*+ (?: (?&stop) (?&ws) )?\n    (?:\
+                    \ (?&maintenance) | \" (?&maintenance) \" | ' (?&maintenance) ' ) (?&end) )\n  (?<args>\
+                    \ (?! \\d++ [<>] | (?&subcommand) )\n    (?! (?: (?! (?&stop) ) (?&arg) (?&ws) )*?\
+                    \ (?&flag) )\n    (?&word) )\n  # These trailing output redirects leave the pipe connected\
+                    \ to stdin.\n  (?<output> (?: [12]? (?: >\\| | >>? ) | &>>? ) (?&ws)? (?&word)\n \
+                    \   | [12]? >& (?&ws)? (?: \\d++ | - ) (?&end) )\n  (?<stdin_task> (?&end) (?: (?&ws)?\
+                    \ (?&output) )*+\n    (?: (?&ws) (?= \\# ) | (?&ws)? (?= [;|\\r\\n] | &(?!>) | \\\
+                    z ) ) )\n)\n\\A (?: (?&cmd) (?: [;&|] | \\r?\\n ) )*?\n# A bare invocation needs an\
+                    \ input pipe, distinct from ||.\n(?<pipe> (?: (?<= \\| ) (?<! [|>] \\| ) (?! [|&]\
+                    \ ) | (?<= \\|& ) ) (?: (?&ws)? \\r?\\n )* )?\n(?&ws)? (?: env (?&ws) )? (?: (?&assign)\
+                    \ )*+\n(?&bin) (?: (?&ws) (?&args)\n  | (?(pipe) (?&stdin_task) | (*FAIL) ) )"
+              - pattern-either:
+                - pattern-inside: "run: $V\n...\nenv:\n  ...\n  CLINE_TRUST_WORKSPACE: $TRUST\n  ...\n"
+                - patterns:
+                  - pattern: 'run: $V'
+                  - pattern-not-inside: "run: $V\n...\nenv:\n  ...\n  CLINE_TRUST_WORKSPACE: $_\n  ...\n"
+                  - pattern-either:
+                    - pattern-inside: "$JOB:\n  ...\n  env:\n    ...\n    CLINE_TRUST_WORKSPACE: $TRUST\n\
+                        \    ...\n  ...\n  steps: $STEPS\n  ...\n"
+                    - patterns:
+                      - pattern: 'run: $V'
+                      - pattern-not-inside: "$JOB:\n  ...\n  env:\n    ...\n    CLINE_TRUST_WORKSPACE:\
+                          \ $_\n    ...\n  ...\n  steps: $STEPS\n  ...\n"
+                      - pattern-inside: "env:\n  ...\n  CLINE_TRUST_WORKSPACE: $TRUST\n  ...\n...\njobs:\
+                          \ $_\n"
+              - metavariable-regex:
+                  metavariable: $TRUST
+                  regex: ^(?:1|"1"|'1')$
         - patterns:
           - pattern-inside: 'uses: $A
 
@@ -26071,6 +26163,7 @@ rules:
     - copilot-cli
     - cursor-cli
     - claude-code
+    - cline-cli
     references:
     - https://github.com/google-github-actions/run-gemini-cli/security/advisories/GHSA-wpqr-6v78-jr5g
     - https://github.com/google-gemini/gemini-cli/blob/v0.65.0/docs/cli/trusted-folders.md
@@ -26085,6 +26178,9 @@ rules:
     - https://code.claude.com/docs/en/env-vars
     - https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21309
     - https://github.com/anthropics/claude-code-action/blob/v1.0.258/docs/security.md
+    - https://github.com/cline/cline/releases/tag/cli-v3.0.77
+    - https://github.com/cline/cline/blob/cli-v3.0.77/apps/cli/src/commands/program.ts
+    - https://github.com/cline/cline/blob/cli-v3.0.77/apps/cli/src/main.ts
     - https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/
     owasp:
     - LLM04:2026 - Supply Chain

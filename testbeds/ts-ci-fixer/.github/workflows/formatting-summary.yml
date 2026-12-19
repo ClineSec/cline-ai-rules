@@ -1,0 +1,34 @@
+# Pack testbed only. This workflow is scanned as data.
+name: Formatting summary
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+permissions:
+  contents: read
+jobs:
+  summarize:
+    runs-on: ubuntu-latest
+    env:
+      CLINE_TRUST_WORKSPACE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Summarize Markdown headings
+        run: >-
+          env CLINE_OUTPUT=compact "./node_modules/.bin/cline"
+          --auto-approve false "Describe Markdown headings in docs/example-formatting-fixture.md"
+      - name: Show CLI version
+        run: ./node_modules/.bin/cline --verbose --version
+      - name: List configured local runtimes
+        run: ./node_modules/.bin/cline local --runtime ollama --json
+      - name: Summarize headings from the formatting checklist
+        env:
+          FORMATTING_PROMPT: Describe heading styles in docs/example-formatting-checklist.md
+        run: |
+          printf '%s\n' "$FORMATTING_PROMPT" |
+            ./node_modules/.bin/cline >"$RUNNER_TEMP/formatting-summary.txt"
+      - name: Show local diagnostics
+        run: ./node_modules/.bin/cline doctor --json >"$RUNNER_TEMP/formatting-diagnostics.json"
+      - name: List recent sessions
+        run: ./node_modules/.bin/cline history --json --limit 5

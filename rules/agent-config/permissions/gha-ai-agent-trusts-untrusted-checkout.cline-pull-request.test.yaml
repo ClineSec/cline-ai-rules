@@ -1,0 +1,14 @@
+# The ordinary pull_request trigger is outside this rule.
+name: formatting-review
+on: pull_request
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+        env:
+          CLINE_TRUST_WORKSPACE: "1"

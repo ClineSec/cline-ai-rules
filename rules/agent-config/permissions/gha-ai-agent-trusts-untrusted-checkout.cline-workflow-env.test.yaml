@@ -1,0 +1,49 @@
+# Workflow env applies to Cline in the job with the untrusted root checkout.
+name: formatting-review
+on: pull_request_target
+env:
+  CLINE_TRUST_WORKSPACE: 1
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+      # ruleid: gha-ai-agent-trusts-untrusted-checkout
+      - run: CLINE_TRUST_WORKSPACE=1 cline "Describe the Markdown formatting"
+        env:
+          CLINE_TRUST_WORKSPACE: "1"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: CLINE_TRUST_WORKSPACE=0 cline "Describe the Markdown formatting"
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+        env:
+          CLINE_TRUST_WORKSPACE: "0"
+  disabled:
+    runs-on: ubuntu-latest
+    env:
+      CLINE_TRUST_WORKSPACE: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
+  same-repo:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      # ok: gha-ai-agent-trusts-untrusted-checkout
+      - run: cline --auto-approve false "Describe the Markdown formatting"
